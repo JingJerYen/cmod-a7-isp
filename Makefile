@@ -3,7 +3,7 @@
 
 RTL := $(wildcard rtl/*.v)
 
-.PHONY: test test-core test-uart test-gate lint demo bit clean
+.PHONY: test test-core test-uart test-web test-gate lint demo bit clean
 
 test: test-core test-uart
 
@@ -12,6 +12,10 @@ test-core:                      ## isp_top against the bit-exact model
 
 test-uart:                      ## the Cmod A7 design through its UART pins
 	python3 tb/run_uart_test.py
+
+test-web:                       ## the browser viewer's model and protocol code (needs Node.js)
+	python3 tb/check_js_model.py
+	node --test web/test/link.test.mjs
 
 test-gate:                      ## both suites on the synthesised netlists (slow, ~15 min)
 	$(MAKE) -C boards/cmod_a7 synth ../../build/cmod_a7/isp_top_synth.v

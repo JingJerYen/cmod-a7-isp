@@ -103,7 +103,8 @@ built from source.
 > synthesises with `-nosrl`, and the window registers carry a `keep` attribute
 > as a second line of defence. If you write your own synthesis script, keep
 > `-nosrl` or run `make test-gate` on the result.
- For the A7-15T variant, or if you prefer Vivado:
+
+For the A7-15T variant, or if you prefer Vivado:
 
 ```bash
 vivado -mode batch -source boards/cmod_a7/build_vivado.tcl
@@ -136,6 +137,36 @@ A 640×480 frame takes about 10 s at 1 Mbaud. `led[1]` is on while a frame is
 streaming, the red LED lights if the return path ever overflowed, `btn[0]` is
 reset. The UART protocol is described at the top of
 `boards/cmod_a7/rtl/cmod_a7_uart_top.v`.
+
+### Viewer in the browser (PC or Android phone)
+
+`web/` is a static page that does the same job with sliders: pick a picture
+(or take one on a phone), it becomes a synthetic RAW frame, goes to the board,
+and the result is shown next to the output of a JavaScript copy of the model,
+with a note saying whether the two are identical.
+
+![viewer](docs/viewer.png)
+
+```bash
+python3 -m http.server -d web 8000
+```
+
+Then open <http://localhost:8000>. The page can reach the board in two ways:
+
+| Button | Browser API | Where it works |
+|---|---|---|
+| Serial port | Web Serial | Chrome or Edge on a computer |
+| USB (Android) | WebUSB with a small FTDI driver in `web/link.js` | Chrome on Android, board on a USB-OTG cable |
+| Simulator | none | everywhere; the JavaScript model answers in place of the board |
+
+Both APIs need a secure origin: `localhost` on a computer, an `https://` page
+(for example GitHub Pages) on a phone. On Windows and Linux desktops the
+operating system's own FTDI driver holds the port, so use *Serial port* there.
+
+`make test-web` checks the JavaScript model against the Python one and the
+protocol code against the simulator. **Neither USB path has been tried with a
+real board yet**; the WebUSB one in particular drives the FT2232H directly and
+is the more likely of the two to need fixing.
 
 ## Using the core in your own design
 
@@ -179,7 +210,8 @@ rtl/               the ISP (synthesizable Verilog-2001, no vendor primitives)
 model/             bit-exact Python reference model
 tb/                testbenches and regression scripts
 boards/cmod_a7/    Cmod A7 top level, constraints, build scripts
-host/              PC side of the UART demo
+host/              PC side of the UART demo (command line)
+web/               the same in a browser: viewer page for PC and Android
 tools/             RAW generator, gamma table generator, demo
 docs/              register map, toolchain comparison, Vivado handoff
 ```
