@@ -160,7 +160,9 @@ Then open <http://localhost:8000>. The page can reach the board in two ways:
 | Simulator | none | everywhere; the JavaScript model answers in place of the board |
 
 Both APIs need a secure origin: `localhost` on a computer, an `https://` page
-(for example GitHub Pages) on a phone. On Windows and Linux desktops the
+on a phone. With GitHub Pages switched on for this repository (*Settings →
+Pages → Deploy from a branch → `main`, `/ (root)`*) the page is served at
+`https://<owner>.github.io/cmod-a7-isp/web/`. On Windows and Linux desktops the
 operating system's own FTDI driver holds the port, so use *Serial port* there.
 
 `make test-web` checks the JavaScript model against the Python one and the
