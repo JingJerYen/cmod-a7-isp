@@ -31,7 +31,7 @@ module tb_cmod_a7_uart;
     always #CLK_HALF sysclk = ~sysclk;
 
     reg [15:0] stim [0:MAX_WORDS-1];
-    reg [1023:0] stim_file, out_file;
+    reg [8*1024-1:0] stim_file, out_file;      // room for a long absolute path
     integer fd, idx, i, bit_ps;
     reg [15:0] word;
     reg [7:0] rxb;

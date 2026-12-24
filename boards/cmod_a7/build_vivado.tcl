@@ -8,10 +8,14 @@
 #             Use e.g. 8.0 to find out how fast the design can go.
 #   tag       output directory name under build/, default "vivado"
 #
-# Outputs in build/<tag>/: cmod_a7_isp.bit, utilization.rpt, timing.rpt,
-# top_funcsim.v (post-synthesis netlist for tb/ with -DGATE), runtime.txt.
+# Outputs in build/<tag>/: cmod_a7_isp.bit, routed.dcp, top_funcsim.v
+# (post-synthesis netlist, see tb/run_uart_test.py --sim xsim --gate),
+# runtime.txt (timing and run time in one place) and the reports:
+# utilization*.rpt, timing.rpt, critical_path.rpt, drc.rpt, methodology.rpt,
+# power.rpt, dsp.txt (what every DSP48E1 is used for).
 #
-# NOTE: written without access to Vivado; it has not been run yet.
+# Tested with Vivado 2026.1 on Windows. Add "-nojournal -log build/vivado.log"
+# to keep Vivado's own log files out of the current directory.
 
 set here  [file normalize [file dirname [info script]]]
 set root  [file normalize [file join $here .. ..]]
@@ -52,19 +56,47 @@ set t_route [clock seconds]
 report_utilization    -file [file join $out utilization.rpt]
 report_utilization    -hierarchical -file [file join $out utilization_hier.rpt]
 report_timing_summary -file [file join $out timing.rpt]
+report_timing -setup -max_paths 1 -file [file join $out critical_path.rpt]
 report_drc            -file [file join $out drc.rpt]
+report_methodology    -file [file join $out methodology.rpt]
+report_power          -file [file join $out power.rpt]
+
+# one line per DSP48E1: instance, OPMODE-relevant registers, and whether the B
+# input is a constant (a multiplier that shift-and-add could replace)
+set f [open [file join $out dsp.txt] w]
+foreach c [lsort [get_cells -hierarchical -filter {REF_NAME == DSP48E1}]] {
+    set const_b 1
+    foreach p [get_pins -of_objects $c -filter {REF_PIN_NAME =~ B[*]}] {
+        set n [get_nets -quiet -of_objects $p]
+        if {$n ne "" && [get_property TYPE $n] ni {GROUND POWER}} { set const_b 0 }
+    }
+    puts $f "$c AREG=[get_property AREG $c] BREG=[get_property BREG $c]\
+MREG=[get_property MREG $c] PREG=[get_property PREG $c] constant_B=$const_b"
+}
+close $f
 write_checkpoint -force [file join $out routed.dcp]
+set t_rpt [clock seconds]
+
 write_bitstream  -force [file join $out cmod_a7_isp.bit]
 set t_bit [clock seconds]
 
 set wns [get_property SLACK [get_timing_paths -max_paths 1 -setup]]
+set whs [get_property SLACK [get_timing_paths -max_paths 1 -hold]]
 set f [open [file join $out runtime.txt] w]
+puts $f "vivado [version -short]"
 puts $f "part $part"
 puts $f "clock_period_ns $clk"
 puts $f "setup_wns_ns $wns"
+puts $f "hold_whs_ns $whs"
 puts $f "fmax_mhz [format %.2f [expr {1000.0 / ($clk - $wns)}]]"
+puts $f "srl_cells [llength [get_cells -quiet -hierarchical -filter {REF_NAME =~ SRL*}]]"
 puts $f "synth_seconds [expr {$t_synth - $t0}]"
 puts $f "place_route_seconds [expr {$t_route - $t_synth}]"
-puts $f "bitstream_seconds [expr {$t_bit - $t_route}]"
+puts $f "reports_seconds [expr {$t_rpt - $t_route}]"
+puts $f "bitstream_seconds [expr {$t_bit - $t_rpt}]"
 close $f
+if {$wns < 0} {
+    puts "NOTE: timing not met at $clk ns (WNS $wns ns); fine for an Fmax run,\
+not for a bitstream that goes on the board"
+}
 puts "DONE: [file join $out cmod_a7_isp.bit]"

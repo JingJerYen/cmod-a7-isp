@@ -1,30 +1,40 @@
 # Open-source flow vs. Vivado
 
 Same RTL (`cmod_a7_uart_top`), same constraints, same part (XC7A35T-1CPG236).
-The open-source column is measured; the Vivado column is filled in by running
-`boards/cmod_a7/build_vivado.tcl` (see [vivado-handoff.md](vivado-handoff.md)).
+Both columns are measured: the open-source one in a cloud container, the
+Vivado one by running `boards/cmod_a7/build_vivado.tcl` on a Windows 11 laptop
+(see [vivado-handoff.md](vivado-handoff.md)). Neither bitstream has been
+loaded into a board yet.
 
 ## Results
 
-| | Yosys 0.33 + nextpnr-xilinx `bc9b234` + prjxray `c9f02d8` | Vivado (version: _tbd_) |
+| | Yosys 0.33 + nextpnr-xilinx `bc9b234` + prjxray `c9f02d8` | Vivado 2026.1 (build 6511674, win64) |
 |---|---|---|
-| LUTs | 2875 (LUT2 735, LUT3 621, LUT4 299, LUT5 930, LUT6 290) | _tbd_ |
-| Flip-flops | 2339 | _tbd_ |
-| CARRY4 | 297 | _tbd_ |
-| DSP48E1 | 19 | _tbd_ |
-| Block RAM | 10 × RAMB18 | _tbd_ |
-| Shift-register LUTs | 0 (`-nosrl`, see below) | _tbd_ |
-| Fmax, 12 MHz constraint | 66 / 72 / 80 / 82 MHz (seeds 4, 1, 2, 3) | _tbd_ |
-| Fmax, 100 MHz constraint | identical to the row above for every seed | _tbd_ |
-| Run time: synthesis | 28 s | _tbd_ |
-| Run time: place and route | 25 s | _tbd_ |
-| Run time: bitstream | 17 s | _tbd_ |
-| Netlist passes `tb/run_tests.py --gate` | yes, 17 / 17 | _tbd_ |
-| Netlist passes `tb/run_uart_test.py --gate` | yes | _tbd_ |
-| Board returns model-exact frames (`isp_uart.py … --check`) | not tested | _tbd_ |
+| LUTs | 2875 (LUT2 735, LUT3 621, LUT4 299, LUT5 930, LUT6 290) | 2887 (LUT1 247, LUT2 352, LUT3 523, LUT4 477, LUT5 505, LUT6 783), packed into 2436 LUT sites = 11.7 % of the 35T |
+| Flip-flops | 2339 | 2080 (FDRE 2041, FDSE 39) |
+| CARRY4 | 297 | 364 |
+| DSP48E1 | 19 | 20 (CCM 9, CSC 8, AWB 2, WB 1) |
+| Block RAM | 10 × RAMB18 | 6 × RAMB18 + 2 × RAMB36 (5 tiles, the same capacity) |
+| Shift-register LUTs | 0 (`-nosrl`, see below) | 0 (none to infer, see below) |
+| Fmax, 12 MHz constraint | 66 / 72 / 80 / 82 MHz (seeds 4, 1, 2, 3) | 67.4 MHz (slack 68.5 ns; Vivado stops optimising once timing is met) |
+| Fmax, 100 MHz constraint | identical to the row above for every seed | 95.3 MHz (WNS −0.49 ns); 96.1 MHz when asked for 125 MHz (WNS −2.40 ns) |
+| Worst hold slack | not reported | +0.029 ns, met (12 MHz build) |
+| Run time: synthesis | 28 s | 66 – 112 s |
+| Run time: place and route | 25 s | 60 – 89 s at 12 MHz, 121 s at 100 MHz, 168 s at 125 MHz |
+| Run time: bitstream | 17 s | 24 – 30 s |
+| Netlist passes `tb/run_tests.py --gate` | yes, 17 / 17 | yes, 17 / 17 (xsim + unisim, `isp_top` synthesised out of context) |
+| Netlist passes `tb/run_uart_test.py --gate` | yes | yes (xsim + unisim, `build/vivado/top_funcsim.v`) |
+| Board returns model-exact frames (`isp_uart.py … --check`) | not tested | not tested: no board was connected to the PC |
 
-Measured on a 4-core cloud VM. LUT counts are post-synthesis; nextpnr reports
-4946 "SLICE_LUTX" because it counts LUT5 and LUT6 halves separately.
+The open-source numbers were measured on a 4-core cloud VM, the Vivado numbers
+on a laptop (Core i5-1235U, 10 cores, 16 GB, Windows 11), so the run times
+compare flows only roughly; the Vivado ranges are two runs of the same build
+and show how much a laptop varies by itself. LUT counts are primitives in the
+netlist; nextpnr reports 4946 "SLICE_LUTX" because it counts LUT5 and LUT6
+halves separately, Vivado reports 2436 "Slice LUTs" because it packs pairs of
+small LUTs into one site. The Vivado utilisation is post-route at the 12 MHz
+constraint; at the tighter constraints physical optimisation replicates about
+60 registers and the design takes up to 2506 LUT sites.
 
 ## What was observed with the open-source flow
 
@@ -59,9 +69,75 @@ Measured on a 4-core cloud VM. LUT counts are post-synthesis; nextpnr reports
 * **Speed and cost.** About 70 s from RTL to bitstream, no licence, no
   multi-gigabyte install; the tools built from source in a few minutes.
 
-## Things to look at on the Vivado side
+## What was observed with Vivado
 
-Utilisation per primitive, how many DSP48s it infers and for which
-multipliers, whether it packs the window registers into SRLs correctly, Fmax
-at both constraints (the handoff note explains how), run times, and anything
-Vivado reports that the open flow cannot: DRC, I/O timing, power, hold slack.
+* **The build script ran unchanged.** `build_vivado.tcl` was written without
+  access to Vivado and produced a bitstream at the first attempt. Synthesis
+  gives 10 warnings, all harmless (`led0_b` tied high, `btn[1]` and
+  `reg_wdata[15:12]` unused, two registers trimmed by a bit or four); no
+  critical warnings anywhere in the flow.
+* **The gamma tables are initialised.** The 1024 assignments in the `initial`
+  block of `rtl/isp_gamma.v` end up in the `INIT_xx` strings of the three
+  RAMB18E1 (checked in the netlist: 0, 3, 6, 10, 13 … as in `gamma_srgb.vh`),
+  and the gate-level tests, which run with gamma on, pass.
+* **Timing is constraint-driven.** Asked for 12 MHz, Vivado delivers 67 MHz
+  and stops: the critical path (demosaic output to a CCM multiplier input,
+  14.4 ns) is 71 % routing. Asked for 100 or 125 MHz it reaches 95 – 96 MHz
+  and the critical path becomes pure logic (83 %). There is one result per
+  constraint and no seed to try.
+* **Where the speed limit is.** At both tight constraints the worst path is
+  in `isp_csc`: a constant multiplier in one DSP48E1 feeding the adder of the
+  next, with no register in between (10.4 ns through two DSP48E1 and three
+  CARRY4 in the 125 MHz run). The DRC says the same thing in 29 to 35
+  advisories about unpipelined DSP inputs and outputs (DPIP-1, DPOP-1,
+  DPOP-2), and nothing else. A register stage inside the
+  CSC, or building its constant multipliers from shifts and adds, is the way
+  past 100 MHz; at one pixel per clock nothing in the current design needs it.
+* **Constant multipliers go to DSP blocks here too.** Seven of the 20 DSP48E1
+  multiply by a fixed BT.601 coefficient and an eighth is used as a plain
+  adder (`build/vivado/dsp.txt` lists all of them). The other twelve are real
+  multipliers: nine for the colour matrix, two in the AWB loop, one for the
+  white balance gain. `(* use_dsp = "no" *)` on `isp_csc` would move the
+  constant ones into LUTs.
+* **Fewer flip-flops, same RAM.** Vivado absorbs pipeline registers into the
+  DSP48E1 (M and P registers), and between synthesis and routing the count
+  drops by another 160, hence 2080 against 2339. The 40-bit line buffers become one
+  RAMB36 plus one RAMB18 each instead of three RAMB18.
+* **Shift registers.** No SRL appears in the design: the window registers
+  carry `keep`, every one of their taps is read, and no other chain is long
+  enough. On the minimal test above Vivado keeps three flip-flops with
+  `en` on every `CE`; lengthened to eight
+  stages it builds FDRE + SRL16E + FDRE, again with `en` on every `CE`. The
+  Yosys 0.33 problem does not exist here.
+* **Things only Vivado reports.** Hold slack (+0.02 to +0.035 ns, met in all
+  three builds). Power: 74 mW in total at 12 MHz, of which 72 mW is static
+  (vectorless estimate, medium confidence). Methodology checks: the UART and
+  LED pins have no input/output delay constraints (TIMING-18, harmless for an
+  asynchronous UART) and the block RAMs have no output register (SYNTH-6).
+  Per-module utilisation (`utilization_hier.rpt`): DPC 612 LUTs, AWB 591,
+  demosaic 505, WB 146, CSC 110, BLC 93, and about 135 for the UART, its
+  FIFO and the command decoder together.
+* **A simulator with the vendor's primitive models.** `--sim xsim` in the two
+  regression scripts runs the RTL and the netlists in Vivado's simulator with
+  its own unisim library. That found two assumptions in the testbenches that
+  Icarus with Yosys' cell models never exercised: the unisim flip-flops are
+  held in global set/reset for the first 100 ns (the `isp_top` testbench
+  released its reset at 35 ns and lost three register writes), and file names
+  passed by plusarg were limited to 128 characters.
+* **Device coverage.** Vivado knows the XC7A15T, so the smaller Cmod A7 can be
+  built (`-tclargs xc7a15tcpg236-1`). Tried: same netlist and timing, 23 % of
+  its LUTs, 44 % of its DSP48 and 20 % of its block RAM.
+* **Speed and cost.** Roughly three to five minutes from RTL to bitstream
+  against 70 s, and a multi-gigabyte installation. Both Cmod A7 parts are in
+  the free Vivado Standard edition.
+
+## Not done yet
+
+* Neither bitstream has been on a board; that remains the real test of both
+  flows (step 5 of the handoff note).
+* The Yosys netlists have not been run under xsim. `tb/run_uart_test.py --sim
+  xsim --gate build/cmod_a7/top_synth.v` would check `tb/ramb18e1_model.v`
+  against the vendor's RAMB18E1; it needs a machine with both tool chains.
+* The Icarus path of the regression scripts was restructured (shared
+  `tb/simulator.py`) on a machine without Icarus. The RTL suites pass under
+  xsim; `make test` should be run once where Icarus is installed.

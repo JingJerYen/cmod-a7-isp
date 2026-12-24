@@ -2,10 +2,15 @@
 # SPDX-License-Identifier: MIT
 """Board-level regression: drives boards/cmod_a7 through its UART pins with the
 byte streams host/isp_uart.py would send and checks every returned byte against
-the model. Run at nominal baud and with the host 2.5 % fast and slow."""
+the model. Run at nominal baud and with the host 2.5 % fast and slow.
+
+    tb/run_uart_test.py                            # RTL, Icarus Verilog
+    tb/run_uart_test.py --gate netlist.v           # Yosys netlist of cmod_a7_uart_top
+    tb/run_uart_test.py --sim xsim                 # RTL, Vivado's simulator
+    tb/run_uart_test.py --sim xsim --gate build/vivado/top_funcsim.v
+"""
 import argparse
 import os
-import subprocess
 import sys
 
 import numpy as np
@@ -15,10 +20,11 @@ sys.path.insert(0, os.path.join(ROOT, "model"))
 sys.path.insert(0, os.path.join(ROOT, "host"))
 sys.path.insert(0, os.path.join(ROOT, "tb"))
 import isp_uart as host  # noqa: E402
+import simulator  # noqa: E402
 from isp_model import IspConfig, IspModel  # noqa: E402
-from run_tests import RTL, cells_without_ramb18, img_scene, mosaic  # noqa: E402
+from run_tests import RTL, img_scene, mosaic  # noqa: E402
+from simulator import BUILD  # noqa: E402
 
-BUILD = os.path.join(ROOT, "build", "sim")
 BOARD = os.path.join(ROOT, "boards", "cmod_a7", "rtl")
 
 
@@ -30,7 +36,7 @@ def pause(n):
     return ["1%03x" % n]
 
 
-def run(name, bit_ps, gate=False):
+def run(sim, name, bit_ps, gate=False):
     rng = np.random.default_rng(7)
     cfg = IspConfig(width=24, height=16, bayer=3, blc=(12, 12, 12, 12), dpc_thr=30,
                     gain=(450, 256, 390), ccm=(420, -120, -44, -70, 400, -74, -20, -160, 436))
@@ -54,16 +60,13 @@ def run(name, bit_ps, gate=False):
     stim += words(host.enc_read(host.REG["CCM"] + 1))
     stim.append("ffff")
 
-    stim_file = os.path.join(BUILD, name + ".stim")
-    out_file = os.path.join(BUILD, name + ".out")
+    stim_file = os.path.join(BUILD, name + ".stim").replace("\\", "/")
+    out_file = os.path.join(BUILD, name + ".out").replace("\\", "/")
     with open(stim_file, "w") as f:
         f.write("\n".join(stim) + "\n")
-    vvp = "tb_cmod_a7_uart_gate.vvp" if gate else "tb_cmod_a7_uart.vvp"
-    res = subprocess.run(["vvp", "-n", os.path.join(BUILD, vvp),
-                          "+stim=" + stim_file, "+out=" + out_file, "+bit_ps=%d" % bit_ps],
-                         capture_output=True, text=True)
-    if "TB_DONE overflow=0" not in res.stdout or "FRAMING" in res.stdout:
-        return "simulation failed: " + res.stdout[-500:] + res.stderr[-500:]
+    log = sim(stim=stim_file, out=out_file, bit_ps=bit_ps)
+    if "TB_DONE overflow=0" not in log or "FRAMING" in log:
+        return "simulation failed: " + log[-1000:]
     got = np.array([int(line, 16) for line in open(out_file)], dtype=np.int64)
 
     n = expected.size
@@ -85,29 +88,31 @@ def run(name, bit_ps, gate=False):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--gate", metavar="NETLIST.v",
-                    help="simulate a synthesised netlist (needs Yosys' Xilinx cell models)")
-    ap.add_argument("--cells", default="/usr/share/yosys/xilinx/cells_sim.v")
+                    help="simulate a synthesised netlist of cmod_a7_uart_top")
+    ap.add_argument("--cells", default=simulator.YOSYS_CELLS,
+                    help="Yosys' Xilinx cell models (only for --gate with Icarus)")
+    ap.add_argument("--sim", choices=simulator.SIMULATORS, default="icarus",
+                    help="icarus (default) or xsim, Vivado's simulator")
     args = ap.parse_args()
-    os.makedirs(BUILD, exist_ok=True)
     tb = os.path.join(ROOT, "tb", "tb_cmod_a7_uart.v")
     if args.gate:
-        subprocess.run(["iverilog", "-g2005", "-DGATE",
-                        "-o", os.path.join(BUILD, "tb_cmod_a7_uart_gate.vvp"), tb, args.gate]
-                       + cells_without_ramb18(args.cells), check=True)
+        sim = simulator.compile_sim(args.sim, "tb_cmod_a7_uart_gate", "tb_cmod_a7_uart",
+                                    [tb, args.gate], gate=True, cells=args.cells)
         runs = (("uart_gate_level", 1_000_000),)
     else:
         srcs = [os.path.join(ROOT, "rtl", m + ".v") for m in RTL]
         srcs += [os.path.join(BOARD, m + ".v") for m in
                  ("cmod_a7_uart_top", "uart_rx", "uart_tx", "sync_fifo")]
-        subprocess.run(["iverilog", "-g2005", "-I", os.path.join(ROOT, "rtl"),
-                        "-o", os.path.join(BUILD, "tb_cmod_a7_uart.vvp"), tb] + srcs, check=True)
+        sim = simulator.compile_sim(args.sim, "tb_cmod_a7_uart", "tb_cmod_a7_uart", [tb] + srcs,
+                                    include=os.path.join(ROOT, "rtl"))
         runs = (("uart_nominal", 1_000_000), ("uart_host_fast", 975_000),
                 ("uart_host_slow", 1_025_000))
     failed = 0
     for name, bit_ps in runs:
-        err = run(name, bit_ps, gate=bool(args.gate))
+        err = run(sim, name, bit_ps, gate=bool(args.gate))
         print("%-18s %s" % (name, "PASS" if err is None else "FAIL: " + err))
         failed += err is not None
     print("\n%s" % ("ALL TESTS PASSED" if not failed else "%d TEST(S) FAILED" % failed))

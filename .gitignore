@@ -2,3 +2,13 @@ build/
 __pycache__/
 *.pyc
 *.vcd
+# files Vivado and xsim drop into the current directory
+.Xil/
+vivado*.log
+vivado*.jou
+vivado*.str
+clockInfo.txt
+tight_setup_hold_pins.txt
+xvlog.pb
+xelab.pb
+xsim.dir/
