@@ -103,8 +103,17 @@ built from source.
 > synthesises with `-nosrl`, and the window registers carry a `keep` attribute
 > as a second line of defence. If you write your own synthesis script, keep
 > `-nosrl` or run `make test-gate` on the result.
- For the A7-15T variant, or if you prefer Vivado, use
-`boards/cmod_a7/build_vivado.tcl` (written blind, not run yet).
+ For the A7-15T variant, or if you prefer Vivado:
+
+```bash
+vivado -mode batch -source boards/cmod_a7/build_vivado.tcl
+```
+
+That script was written blind and has not been run yet;
+[docs/vivado-handoff.md](docs/vivado-handoff.md) lists what is left to do on a
+machine with Vivado and a board, and
+[docs/toolchain-comparison.md](docs/toolchain-comparison.md) compares the two
+flows.
 
 **Load** (volatile, gone after power-off):
 
@@ -172,7 +181,7 @@ tb/                testbenches and regression scripts
 boards/cmod_a7/    Cmod A7 top level, constraints, build scripts
 host/              PC side of the UART demo
 tools/             RAW generator, gamma table generator, demo
-docs/              register map
+docs/              register map, toolchain comparison, Vivado handoff
 ```
 
 ## Limitations and ideas

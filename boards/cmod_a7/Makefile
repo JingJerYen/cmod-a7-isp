@@ -22,6 +22,8 @@ PYPY        ?= pypy3
 FASM2FRAMES ?= fasm2frames
 FRAMES2BIT  ?= xc7frames2bit
 BAUD        ?= 1000000
+XDC         ?= cmod_a7.xdc
+SEED        ?= 1
 
 # -nosrl below: Yosys 0.33 loses the clock enable when it turns an enabled
 # shift register into an SRL16E. `make test-gate` in the top directory checks
@@ -59,9 +61,9 @@ $(CHIPDB):
 	$(BBASM) -l $(basename $@).bba $@
 	rm -f $(basename $@).bba
 
-$(BUILD)/top.fasm: $(BUILD)/top.json cmod_a7.xdc $(CHIPDB)
-	$(NEXTPNR) --chipdb $(CHIPDB) --xdc cmod_a7.xdc --json $< --fasm $@ \
-		-l $(BUILD)/pnr.log -q
+$(BUILD)/top.fasm: $(BUILD)/top.json $(XDC) $(CHIPDB)
+	$(NEXTPNR) --chipdb $(CHIPDB) --xdc $(XDC) --json $< --fasm $@ \
+		--seed $(SEED) -l $(BUILD)/pnr.log -q
 
 $(BUILD)/top.bit: $(BUILD)/top.fasm
 	$(FASM2FRAMES) --part $(PART) --db-root $(PRJXRAY_DB)/artix7 $< > $(BUILD)/top.frames
