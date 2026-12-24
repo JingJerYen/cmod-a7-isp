@@ -6,12 +6,16 @@ open-source tools.
 
 > 開源的影像訊號處理器（ISP）：Bayer RAW 進、RGB888 出，純 Verilog，可放進
 > Digilent Cmod A7，並可完全用開源工具鏈（Yosys + nextpnr-xilinx）產生 bitstream。
+> [線上檢視器](https://jingjeryen.github.io/cmod-a7-isp/web/)不需要板子也能操作（按 Simulator）。
 
 ```
 Bayer RAW10 ─► BLC ─► DPC ─► WB ─► demosaic ─► CCM ─► gamma ─► CSC ─► RGB888 / YCbCr
                               ▲
                               └── AWB (grey world)
 ```
+
+**[Open the viewer in your browser](https://jingjeryen.github.io/cmod-a7-isp/web/)** – it runs without a board:
+press *Simulator*, then *Run on board*.
 
 ![demo](docs/demo.png)
 
@@ -145,7 +149,16 @@ reset. The UART protocol is described at the top of
 and the result is shown next to the output of a JavaScript copy of the model,
 with a note saying whether the two are identical.
 
-![viewer](docs/viewer.png)
+**Live page: <https://jingjeryen.github.io/cmod-a7-isp/web/>**
+
+![The viewer in use](docs/viewer.gif)
+
+*Recorded with the Simulator button, so the "Board" picture here comes from
+the JavaScript model answering over the same protocol, not from an FPGA.
+Shown: pick a picture, connect, run; switch every correction off to see what
+the sensor delivers; drag the red gain; let auto white balance find the gains.*
+
+To serve it from a checkout instead:
 
 ```bash
 python3 -m http.server -d web 8000
@@ -160,9 +173,9 @@ Then open <http://localhost:8000>. The page can reach the board in two ways:
 | Simulator | none | everywhere; the JavaScript model answers in place of the board |
 
 Both APIs need a secure origin: `localhost` on a computer, an `https://` page
-on a phone. With GitHub Pages switched on for this repository (*Settings →
-Pages → Deploy from a branch → `main`, `/ (root)`*) the page is served at
-`https://<owner>.github.io/cmod-a7-isp/web/`. On Windows and Linux desktops the
+such as the live one above on a phone. That page is this repository's `web/`
+folder served by GitHub Pages (*Settings → Pages → Deploy from a branch →
+`main`, `/ (root)`*); a fork gets its own copy the same way. On Windows and Linux desktops the
 operating system's own FTDI driver holds the port, so use *Serial port* there.
 
 `make test-web` checks the JavaScript model against the Python one and the

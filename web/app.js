@@ -183,10 +183,13 @@ $('file').addEventListener('change', async (e) => {
 for (const id of ['size', 'bayer']) $(id).addEventListener('change', rebuildRaw);
 for (const id of ['blc', 'dpc', 'ccm', 'gamma', 'awb', 'csc'])
   $(id).addEventListener('change', () => { clearBoard(); updateModel(); });
-for (const id of ['gainR', 'gainG', 'gainB', 'dpcThr']) {
-  $(id).addEventListener('input', showSliders);
-  $(id).addEventListener('change', () => { clearBoard(); updateModel(); });
-}
+let sliderFrame = 0;
+for (const id of ['gainR', 'gainG', 'gainB', 'dpcThr'])
+  $(id).addEventListener('input', () => {      // follow the slider, at most once per repaint
+    showSliders();
+    cancelAnimationFrame(sliderFrame);
+    sliderFrame = requestAnimationFrame(() => { clearBoard(); updateModel(); });
+  });
 $('presetTuned').addEventListener('click', () => preset(true));
 $('presetNeutral').addEventListener('click', () => preset(false));
 $('connectSerial').addEventListener('click', () => connect(SerialTransport));

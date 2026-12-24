@@ -40,7 +40,8 @@
   #status { font-size: 13px; color: var(--muted); min-height: 1.4em; overflow-wrap: anywhere; }
   #status.error { color: var(--bad); }
   progress { width: 100%; height: 8px; }
-  .views { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-content: start; }
+  .views { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-content: start;
+           position: sticky; top: 10px; align-self: start; }
   figure { margin: 0; }
   figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
   canvas { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; image-rendering: pixelated; }
@@ -53,7 +54,7 @@
     .controls { display: contents; }
     .controls > section { order: 3; }
     .controls > section:first-child { order: 1; }
-    .views { order: 2; grid-template-columns: 1fr 1fr; }
+    .views { order: 2; grid-template-columns: 1fr 1fr; position: static; }
     .views > section:first-child { order: 2; grid-column: 1 / -1; }
   }
 </style>
@@ -140,7 +141,7 @@
       <canvas id="cRaw"></canvas>
     </figure></section>
     <section><figure>
-      <figcaption><span>Model (in this browser)</span><span id="modelInfo"></span></figcaption>
+      <figcaption><span>Model</span><span id="modelInfo"></span></figcaption>
       <canvas id="cModel"></canvas>
     </figure></section>
     <section><figure>
