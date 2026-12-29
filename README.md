@@ -229,6 +229,7 @@ tb/                testbenches and regression scripts
 boards/cmod_a7/    Cmod A7 top level, constraints, build scripts
 host/              PC side of the UART demo (command line)
 web/               the same in a browser: viewer page for PC and Android
+android/           Android app: takes a RAW photo and has the board process it (android/README.md)
 tools/             RAW generator, gamma table generator, demo
 docs/              register map, toolchain comparison, Vivado handoff
 ```

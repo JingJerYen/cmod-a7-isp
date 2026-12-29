@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One RGGB block, the pattern this app is about. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#E5534B" android:pathData="M34,34h19v19h-19z" />
+    <path android:fillColor="#3FB07A" android:pathData="M55,34h19v19h-19z" />
+    <path android:fillColor="#3FB07A" android:pathData="M34,55h19v19h-19z" />
+    <path android:fillColor="#4C8DF0" android:pathData="M55,55h19v19h-19z" />
+</vector>
