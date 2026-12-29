@@ -140,7 +140,9 @@ host/isp_uart.py -p /dev/ttyUSB1 process photo.jpg --from-rgb -o out.png --check
 A 640×480 frame takes about 10 s at 1 Mbaud. `led[1]` is on while a frame is
 streaming, the red LED lights if the return path ever overflowed, `btn[0]` is
 reset. The UART protocol is described at the top of
-`boards/cmod_a7/rtl/cmod_a7_uart_top.v`.
+`boards/cmod_a7/rtl/cmod_a7_uart_top.v`. If you write your own host program, open
+the port with two stop bits: with one, the board cannot return pixels as fast
+as they arrive and frames above about 28000 pixels lose bytes.
 
 ### Viewer in the browser (PC or Android phone)
 

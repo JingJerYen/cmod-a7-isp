@@ -87,6 +87,12 @@ class ByteQueue {
   }
 }
 
+// The board needs 123 clocks to return a byte but only 120 to receive one with
+// a single stop bit; frames of more than about 28000 pixels (320x240, say) then
+// overrun its 2 KB FIFO and bytes get lost. The second stop bit slows the host
+// down to 132 clocks per byte.
+const STOP_BITS = 2;
+
 // ---------------------------------------------------------------- Web Serial
 export class SerialTransport {
   static get supported() { return typeof navigator !== 'undefined' && 'serial' in navigator; }
@@ -94,7 +100,7 @@ export class SerialTransport {
 
   async open(baud) {
     this.port = await navigator.serial.requestPort();
-    await this.port.open({ baudRate: baud, bufferSize: 1 << 16 });
+    await this.port.open({ baudRate: baud, stopBits: STOP_BITS, bufferSize: 1 << 16 });
     this.queue = new ByteQueue();
     this.writer = this.port.writable.getWriter();
     this.reader = this.port.readable.getReader();
@@ -155,7 +161,7 @@ export class FtdiTransport {
     const div = ftdiDivisor(baud, hiSpeed);
     await this.ctrl(SIO.RESET, 0);
     await this.ctrl(SIO.SET_BAUD, div & 0xffff, multi ? ((div >> 16) << 8) | this.port : div >> 16);
-    await this.ctrl(SIO.SET_DATA, 0x0008);               // 8 data bits, no parity, 1 stop bit
+    await this.ctrl(SIO.SET_DATA, 0x0008 | (STOP_BITS << 11));   // 8 data bits, no parity
     await this.ctrl(SIO.SET_FLOW, 0);
     await this.ctrl(SIO.SET_LATENCY, 4);
     await this.ctrl(SIO.RESET, 1);                       // purge RX

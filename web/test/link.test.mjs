@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IspModel, defaultConfig } from '../isp-model.js';
-import { IspLink, SimTransport, encFrames, flushPixels, ftdiDivisor } from '../link.js';
+import {
+  FtdiTransport, IspLink, SerialTransport, SimTransport, encFrames, flushPixels, ftdiDivisor,
+} from '../link.js';
 
 const pattern = (n, k) => Uint16Array.from({ length: n }, (_, i) => (i * k) % 1024);
 
@@ -15,6 +17,46 @@ test('FTDI baud rate divisors match the Linux ftdi_sio driver', () => {
   assert.equal(ftdiDivisor(115200, false), 0x1a);      // FT232R: 3 MHz / 26
   assert.equal(ftdiDivisor(2e6, false), 1);
   assert.equal(ftdiDivisor(3e6, false), 0);
+});
+
+// With one stop bit the host outruns the board and large frames lose bytes.
+function withNavigator(value, fn) {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value, configurable: true });
+  return fn().finally(() => {
+    if (old) Object.defineProperty(globalThis, 'navigator', old); else delete globalThis.navigator;
+  });
+}
+
+test('Web Serial opens the port with two stop bits', async () => {
+  let options;
+  const port = {
+    open: async (o) => { options = o; },
+    writable: { getWriter: () => ({}) },
+    readable: { getReader: () => ({ read: async () => ({ done: true }) }) },
+  };
+  await withNavigator({ serial: { requestPort: async () => port } },
+    () => new SerialTransport().open(1e6));
+  assert.equal(options.baudRate, 1e6);
+  assert.equal(options.stopBits, 2);
+});
+
+test('WebUSB sets the FTDI chip to 8 data bits and two stop bits', async () => {
+  const setData = [];
+  const iface = (interfaceNumber) => ({ interfaceNumber, alternate: { endpoints: [
+    { direction: 'in', endpointNumber: 1, packetSize: 512 }, { direction: 'out', endpointNumber: 2 }] } });
+  const dev = {
+    deviceVersionMajor: 7,
+    configuration: { interfaces: [iface(0), iface(1)] },
+    open: async () => {}, claimInterface: async () => {},
+    transferIn: () => new Promise(() => {}),
+    controlTransferOut: async ({ request, value, index }) => {
+      if (request === 4) setData.push([value, index]);
+    },
+  };
+  await withNavigator({ usb: { requestDevice: async () => dev } },
+    () => new FtdiTransport().open(1e6));
+  assert.deepEqual(setData, [[0x1008, 2]]);            // stop bits in bits 12:11, channel B
 });
 
 test('frame command layout', () => {

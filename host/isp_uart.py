@@ -77,7 +77,11 @@ def enc_frames(frames, width):
 class IspLink:
     def __init__(self, port, baud=1_000_000, timeout=2.0):
         import serial                                   # pyserial
-        self.ser = serial.Serial(port, baud, timeout=timeout)
+        # Two stop bits are required. The board needs 123 clocks to return a byte
+        # but only 120 to receive one with a single stop bit; frames of more than
+        # about 28000 pixels (320x240, say) then overrun its 2 KB FIFO and bytes
+        # get lost. The second stop bit slows the host down to 132 clocks.
+        self.ser = serial.Serial(port, baud, stopbits=serial.STOPBITS_TWO, timeout=timeout)
         self.ser.reset_input_buffer()
 
     def close(self):
