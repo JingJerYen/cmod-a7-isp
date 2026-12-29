@@ -120,5 +120,11 @@ model or the protocol, rewrite the vectors:
 android/tools/gen_vectors.py
 ```
 
-Not covered: `UsbFtdiTransport` with a real FT2232H, and the camera code with a
-real sensor.
+The whole app was also run once on the Android 14 emulator, with the emulator's
+RAW camera and an emulated FT2232H (USB/IP) that passed the bytes to
+`model/isp_model.py` at UART speed and lost what did not fit its 4 KB buffer.
+Pictures up to 928×696 came back identical with the check on, and cancelling,
+unplugging, a wrong byte, a missing byte and a refused USB permission were
+reported as they should be. That set-up is not part of the repository.
+
+Not covered: a real phone, a real sensor, a real FT2232H and the board itself.
