@@ -93,8 +93,8 @@ class UsbFtdiTransport(usb: UsbManager, private val device: UsbDevice) : Transpo
                 if (!r.queue(buffer)) throw IOException("USB request cannot be queued")
                 queue.push(unpacker.unpack(bytes, n))
             }
-        } catch (e: IOException) {
-            if (!closed) queue.fail(e)
+        } catch (e: Exception) {                        // also what UsbRequest throws when the device is gone
+            if (!closed) queue.fail(e as? IOException ?: IOException(e))
         } finally {
             requests.forEach { it.cancel() }
             requests.forEach { it.close() }

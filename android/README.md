@@ -54,6 +54,9 @@ received and the last error; no serial numbers.
   darker than in the phone's own photos and dark scenes are noisy.
 * Green has a gain of 1.0, so a clipped highlight ends up a little short of
   full scale in green after black level subtraction and can look slightly pink.
+* Brightness is that of the RAW data. A phone may add digital gain of its own
+  after RAW (*post-RAW boost* in the diagnostics, 100 means none), in which case
+  its preview is brighter than the result.
 * The largest picture is 1024 pixels wide (the ISP's line buffers).
 * No live preview through the ISP: the UART is far too slow. The preview comes
   from the phone.
