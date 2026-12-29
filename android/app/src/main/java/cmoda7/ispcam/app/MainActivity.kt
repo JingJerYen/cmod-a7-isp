@@ -151,6 +151,11 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
         refresh()
     }
 
+    /** Android itself now offers to open the app, permission included, so the app must not ask as well. */
+    override fun onBoardAttached(device: UsbDevice) {
+        askedForBoard = device.deviceName
+    }
+
     override fun onBoardDetached(device: UsbDevice) {
         job?.boardDetached(device)
     }

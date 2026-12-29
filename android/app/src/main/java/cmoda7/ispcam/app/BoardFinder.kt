@@ -15,6 +15,7 @@ import cmoda7.ispcam.core.Ftdi
 class BoardFinder(private val context: Context, private val listener: Listener) {
     interface Listener {
         fun onBoardChanged()
+        fun onBoardAttached(device: UsbDevice)
         fun onBoardDetached(device: UsbDevice)
     }
 
@@ -37,7 +38,10 @@ class BoardFinder(private val context: Context, private val listener: Listener) 
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) deviceOf(intent)?.let(listener::onBoardDetached)
+            when (intent.action) {
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> deviceOf(intent)?.let(listener::onBoardAttached)
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> deviceOf(intent)?.let(listener::onBoardDetached)
+            }
             listener.onBoardChanged()
         }
     }
