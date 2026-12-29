@@ -31,7 +31,7 @@ import java.util.concurrent.TimeoutException
  * Preview and RAW capture with plain Camera2. [start] and [stop] belong to the
  * main thread; [capture] blocks and belongs to a worker thread.
  */
-class CameraController(context: Context, val camera: RawCamera, private val onError: (String) -> Unit) {
+class CameraController(context: Context, val camera: RawCamera, private val report: (String) -> Unit) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private val thread = HandlerThread("camera").apply { start() }
     private val handler = Handler(thread.looper)
@@ -40,17 +40,29 @@ class CameraController(context: Context, val camera: RawCamera, private val onEr
     private class Open(val device: CameraDevice, val preview: Surface, val raw: ImageReader?) {
         @Volatile var session: CameraCaptureSession? = null
         @Volatile var onPreviewResult: ((TotalCaptureResult) -> Unit)? = null
+        private var closed = false
 
-        fun close() {
+        /** Closing the reader frees the pixels of its images, so it waits until nobody reads them. */
+        @Synchronized fun close() {
+            closed = true
             session = null
             device.close()
             raw?.close()
             preview.release()
         }
+
+        @Synchronized fun <T> read(capture: RawCapture, use: (RawCapture) -> T): T {
+            if (closed) throw IOException("the camera was closed")
+            return capture.use(use)
+        }
     }
 
     @Volatile private var open: Open? = null
     @Volatile private var stopped = false
+
+    private fun failed(reason: String) {
+        if (!stopped) report(reason)
+    }
 
     /** The caller must hold the camera permission. */
     @SuppressLint("MissingPermission")
@@ -67,14 +79,14 @@ class CameraController(context: Context, val camera: RawCamera, private val onEr
                 override fun onError(device: CameraDevice, error: Int) = lost(device, "device error $error")
             })
         } catch (e: CameraAccessException) {
-            onError("openCamera: ${e.message}")
+            failed("openCamera: ${e.message}")
         }
     }
 
     private fun lost(device: CameraDevice, reason: String) {
         open?.close() ?: device.close()
         open = null
-        onError(reason)
+        failed(reason)
     }
 
     /** The camera service may refuse any call at any time, e.g. because another app took the camera. */
@@ -82,9 +94,9 @@ class CameraController(context: Context, val camera: RawCamera, private val onEr
         try {
             block()
         } catch (e: CameraAccessException) {
-            onError(e.toString())
+            failed(e.toString())
         } catch (e: IllegalStateException) {
-            if (!stopped) onError(e.toString())
+            failed(e.toString())
         }
     }
 
@@ -107,7 +119,7 @@ class CameraController(context: Context, val camera: RawCamera, private val onEr
                     o.session = session
                 }
 
-                override fun onConfigureFailed(session: CameraCaptureSession) = onError("session refused")
+                override fun onConfigureFailed(session: CameraCaptureSession) = failed("session refused")
             }))
     }
 
@@ -122,15 +134,20 @@ class CameraController(context: Context, val camera: RawCamera, private val onEr
     private val hasAutofocus = camera.traits[android.hardware.camera2.CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]
         ?.contains(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true
 
-    /** Lets focus, exposure and white balance settle, then takes one RAW image. */
-    fun capture(): RawCapture {
+    /**
+     * Lets focus, exposure and white balance settle, takes one RAW image and
+     * hands it to [use]. The image is gone when this returns.
+     */
+    fun <T> capture(use: (RawCapture) -> T): T {
         val o = open
         val session = o?.session
         val raw = o?.raw
         if (session == null || raw == null) throw IOException("the camera is not ready")
         try {
             val converged = converge(o, session)
-            return still(o, session, raw, converged).also { release(o, session) }
+            val capture = still(o, session, raw, converged)
+            release(o, session)
+            return o.read(capture, use)
         } catch (e: CameraAccessException) {
             throw IOException("capture: ${e.message}", e)
         } catch (e: IllegalStateException) {
@@ -190,17 +207,19 @@ class CameraController(context: Context, val camera: RawCamera, private val onEr
                 result.completeExceptionally(IOException("RAW capture failed, reason ${failure.reason}"))
             }
         }, handler)
+        var delivered = false
         try {
             val r = result.get(STILL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             val i = image.get(STILL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            delivered = true
             return RawCapture(i, r, converged)
         } catch (e: TimeoutException) {
             throw IOException("no RAW image within $STILL_TIMEOUT_MS ms", e)
         } catch (e: ExecutionException) {
             throw IOException(e.cause?.message, e)
         } finally {
-            // completes the future if it is still open, so that a late image gets closed
-            image.cancel(false)
+            // After a failure the image is closed here or, if it is still to come, by the listener.
+            if (!delivered && !image.cancel(false)) image.getNow(null)?.close()
         }
     }
 
@@ -212,7 +231,10 @@ class CameraController(context: Context, val camera: RawCamera, private val onEr
         }.build(), null, handler)
     }
 
-    /** The controller cannot be started again. */
+    /**
+     * Returns when the camera is closed, because the next controller uses the
+     * same preview surface. This one cannot be started again.
+     */
     fun stop() {
         stopped = true
         handler.post {
@@ -220,11 +242,13 @@ class CameraController(context: Context, val camera: RawCamera, private val onEr
             open = null
         }
         thread.quitSafely()
+        thread.join(CLOSE_TIMEOUT_MS)
     }
 
     private companion object {
         const val SKIP_FRAMES = 4
         const val CONVERGE_TIMEOUT_MS = 4000L
-        const val STILL_TIMEOUT_MS = 5000L
+        const val STILL_TIMEOUT_MS = 10_000L
+        const val CLOSE_TIMEOUT_MS = 2000L
     }
 }

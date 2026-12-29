@@ -110,7 +110,7 @@ class PictureJob(
         var converged = true
         val shot = if (camera == null) pattern() else {
             ui.onStatus(say(R.string.capturing))
-            camera.capture().use { capture ->
+            camera.capture { capture ->
                 converged = capture.converged
                 Diagnostics.setCapture(camera.camera, capture)
                 shotOf(camera.camera, capture)

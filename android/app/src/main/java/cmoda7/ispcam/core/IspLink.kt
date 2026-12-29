@@ -131,7 +131,8 @@ class IspLink(private val t: Transport, private val idleTimeoutMs: Long = 3000) 
         @Volatile var error: IOException? = null
             private set
         @Volatile private var stopped = false
-        private val worker = thread(name = "isp-write") {
+        // The board abandons a frame after a pause of 0.35 s, so this thread must not starve.
+        private val worker = thread(name = "isp-write", priority = Thread.MAX_PRIORITY) {
             try {
                 var o = 0
                 while (o < data.size && !stopped) {
