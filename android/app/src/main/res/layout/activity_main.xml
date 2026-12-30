@@ -49,20 +49,6 @@
             android:visibility="gone" />
 
         <TextView
-            android:id="@+id/rawHint"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_margin="8dp"
-            android:background="#99000000"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp"
-            android:text="@string/raw_hint"
-            android:textColor="@color/text"
-            android:textSize="13sp"
-            android:visibility="gone" />
-
-        <TextView
             android:id="@+id/hint"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -124,6 +110,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:checkedButton="@+id/sourceCamera"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
                 <RadioButton
@@ -155,6 +142,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:checkedButton="@+id/previewColour"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
                 <RadioButton
@@ -186,6 +174,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:checkedButton="@+id/targetBoard"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
                 <RadioButton
@@ -216,6 +205,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:checkedButton="@+id/sizeSmall"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
                 <RadioButton
@@ -228,25 +218,28 @@
 
                 <RadioButton
                     android:id="@+id/sizeLargest"
-                    style="@style/Segment" />
+                    style="@style/Segment"
+                    android:layout_weight="1.4" />
             </RadioGroup>
         </LinearLayout>
 
-        <Switch
-            android:id="@+id/check"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="@string/check"
-            android:textColor="@color/text"
-            android:textSize="14sp" />
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
 
-        <Switch
-            android:id="@+id/ispAwb"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="@string/isp_awb"
-            android:textColor="@color/text"
-            android:textSize="14sp" />
+            <Switch
+                android:id="@+id/check"
+                style="@style/Option"
+                android:text="@string/check" />
+
+            <Switch
+                android:id="@+id/ispAwb"
+                style="@style/Option"
+                android:layout_marginStart="24dp"
+                android:text="@string/isp_awb" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

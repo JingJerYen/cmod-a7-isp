@@ -109,7 +109,7 @@ object Downscaler {
     }
 
     /** First offset inside cell [i] whose parity in the crop equals that of [i]. */
-    private fun firstOfSite(i: Int, k: Int) = (i * k + i) and 1
+    internal fun firstOfSite(i: Int, k: Int) = (i * k + i) and 1
 
     /** [sum] / [full] in units of the ISP's white level, rounded. */
     private fun scaled(sum: Long, full: Long) = minOf((2 * sum * RAW_MAX + full) / (2 * full), RAW_MAX.toLong()).toInt()

@@ -26,17 +26,23 @@ class RawPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
     private var frames = 0
     private var busy = 0L
 
-    /** Converts [plane] on the calling thread, always the same one. The plane is free again afterwards. */
-    fun show(camera: RawCamera, plane: RawPlane) {
+    /** Takes its time, so not for the main thread. Always call it on the same one. */
+    fun convert(camera: RawCamera, plane: RawPlane): Bitmap? {
         val begin = SystemClock.elapsedRealtimeNanos()
         val w = width
         val h = height
-        if (w < MIN_SIZE || h < MIN_SIZE) return                    // not laid out yet
+        if (w < MIN_SIZE || h < MIN_SIZE) return null               // not laid out yet
         val plan = RawView.plan(camera.regionOf(plane), camera.orientation, w, h)
         val p = RawView.render(plane, plan, camera.whiteLevel!!, camera.orientation)
-        frame = Bitmap.createBitmap(p.argb, p.width, p.height, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(p.argb, p.width, p.height, Bitmap.Config.ARGB_8888)
+        count(begin, "${p.width}x${p.height} dots, one per ${plan.k}x${plan.k} samples, ${RawView.DOT} px each")
+        return bitmap
+    }
+
+    /** From any thread. */
+    fun show(bitmap: Bitmap?) {
+        frame = bitmap ?: return
         postInvalidate()
-        count(begin, "${p.width}x${p.height} dots of ${plan.k}x${plan.k} samples, ${RawView.DOT} px each")
     }
 
     private fun count(begin: Long, what: String) {

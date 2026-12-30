@@ -18,11 +18,24 @@ object RawView {
             else Downscaler.planWithin(region, down, across)
     }
 
-    /** One pixel per dot, turned clockwise by [rotation] degrees. */
+    /**
+     * One pixel per dot, turned clockwise by [rotation] degrees. A dot is a
+     * single sample, the first one of its CFA site in its k x k cell. Taking
+     * the mean as [Downscaler.run] does is too slow for a live picture.
+     */
     fun render(plane: RawPlane, plan: ScalePlan, whiteLevel: Int, rotation: Int): Pixels {
-        val m = Downscaler.run(plane, plan, whiteLevel)
-        return turned(m.width, m.height, rotation) { grey(m.data[it].toInt()) * 0x010101 }
+        val (left, top, k, w, h) = plan
+        require((left or top or w or h) and 1 == 0) { "$plan would change the CFA phase" }
+        val row = ByteArray((w * k - 1) * plane.pixelStride + 2)
+        val grey = IntArray(w * h)
+        for (y in 0 until h) {
+            plane.readRow(left, top + y * k + Downscaler.firstOfSite(y, k), w * k, row)
+            for (x in 0 until w) {
+                val o = (x * k + Downscaler.firstOfSite(x, k)) * plane.pixelStride
+                val sample = (row[o].toInt() and 0xff) or ((row[o + 1].toInt() and 0xff) shl 8)
+                grey[y * w + x] = minOf((sample * 255 + whiteLevel / 2) / whiteLevel, 255)
+            }
+        }
+        return turned(w, h, rotation) { grey[it] * 0x010101 }
     }
-
-    private fun grey(sample: Int) = (sample * 255 + RAW_MAX / 2) / RAW_MAX
 }

@@ -23,7 +23,7 @@ class RawViewTest {
             val p = RawView.render(src, ScalePlan(0, 0, 1, 64, 66), white, 0)
             for (i in samples.indices) {
                 val g = p.grey(i % 64, i / 64)
-                assertEquals("white $white, sample ${samples[i]}", samples[i] * 255.0 / white, g.toDouble(), 0.7)
+                assertEquals("white $white, sample ${samples[i]}", samples[i] * 255.0 / white, g.toDouble(), 0.501)
             }
             assertEquals(0, p.grey(0, 0))
             assertEquals(255, p.grey(0, 64))
@@ -45,6 +45,27 @@ class RawViewTest {
                     Math.round(colour[cfaSite(x, y, bayer)] * 255.0 / 1023).toInt(), p.grey(ux, uy))
             }
         }
+    }
+
+    @Test fun `a dot is one sample of its own site and cell`() {
+        for (k in 1..13) {
+            val w = 6
+            val src = plane(w * k + 4, w * k + 4) { x, y -> y * 100 + x }
+            val p = RawView.render(src, ScalePlan(4, 2, k, w, w), 25_500, 0)        // 100 rows make one grey level
+            val across = RawView.render(plane(w * k + 4, w * k + 4) { x, _ -> x }, ScalePlan(4, 2, k, w, w), 255, 0)
+            for (y in 0 until w) for (x in 0 until w) {
+                val row = p.grey(x, y)
+                val column = across.grey(x, y)
+                assertTrue("k $k row $row", row in 2 + y * k until 2 + y * k + k + 1)
+                assertTrue("k $k column $column", column in 4 + x * k until 4 + x * k + k)
+                assertEquals("k $k", x % 2, column % 2)
+            }
+        }
+    }
+
+    @Test fun `samples above the white level are white`() {
+        val p = RawView.render(plane(4, 4) { _, _ -> 0xffff }, ScalePlan(0, 0, 1, 4, 4), 1023, 0)
+        assertEquals(255, p.grey(3, 3))
     }
 
     /** Where a clockwise turn takes (x, y), written down independently of the code under test. */

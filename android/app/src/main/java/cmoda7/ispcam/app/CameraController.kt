@@ -3,6 +3,7 @@ package cmoda7.ispcam.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.ImageFormat
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraAccessException
@@ -21,11 +22,13 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
-import cmoda7.ispcam.core.RawPlane
+import cmoda7.ispcam.core.FrameGate
 import cmoda7.ispcam.core.StillFilter
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
@@ -33,16 +36,21 @@ import java.util.concurrent.TimeoutException
  * Preview and RAW capture with plain Camera2. [start], [setRawPreview] and [stop]
  * belong to the main thread; [capture] blocks and belongs to a worker thread.
  *
- * @param showRaw gets the frames of the RAW preview on the camera thread, one
- *   after another. Frames that arrive while it works are skipped.
+ * The camera thread only passes things on. Anything slow on it would hold up
+ * the commands that wait behind it, so RAW preview frames are converted on a
+ * thread of their own.
  */
 class CameraController(
-    context: Context, val camera: RawCamera, private val showRaw: (RawPlane) -> Unit,
-    private val report: (String) -> Unit,
+    context: Context, val camera: RawCamera, rawPreview: RawPreviewView, private val report: (String) -> Unit,
 ) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private val thread = HandlerThread("camera").apply { start() }
     private val handler = Handler(thread.looper)
+    private val converter = Executors.newSingleThreadExecutor { Thread(it, "RAW preview") }
+
+    /** Open while the RAW preview is wanted. */
+    private val gate = FrameGate<Image, Bitmap?>(
+        converter, { rawPreview.convert(camera, camera.plane(it)) }, rawPreview::show)
 
     /** What belongs to one opened camera; only touched on the camera thread, except by [capture]. */
     private class Open(val device: CameraDevice, val preview: Surface, val raw: ImageReader?) {
@@ -68,7 +76,6 @@ class CameraController(
 
     @Volatile private var open: Open? = null
     @Volatile private var stopped = false
-    private var rawWanted = false                       // camera thread only
 
     private fun failed(reason: String) {
         if (!stopped) report(reason)
@@ -94,9 +101,17 @@ class CameraController(
     }
 
     private fun lost(device: CameraDevice, reason: String) {
-        open?.close() ?: device.close()
-        open = null
+        if (open == null) device.close()
+        closeCamera()
         failed(reason)
+    }
+
+    /** Closing frees the pixels of all images, so the RAW preview has to let go of its own first. */
+    private fun closeCamera() {
+        gate.close()
+        gate.awaitIdle()
+        open?.close()
+        open = null
     }
 
     /** The camera service may refuse any call at any time, e.g. because another app took the camera. */
@@ -112,7 +127,7 @@ class CameraController(
 
     private fun configure(device: CameraDevice, preview: Surface) {
         val raw = camera.rawSize?.takeIf { camera.supported }
-            ?.let { ImageReader.newInstance(it.width, it.height, ImageFormat.RAW_SENSOR, 2) }
+            ?.let { ImageReader.newInstance(it.width, it.height, ImageFormat.RAW_SENSOR, RAW_IMAGES) }
         val o = Open(device, preview, raw)
         open = o
         val outputs = listOfNotNull(preview, raw?.surface).map(::OutputConfiguration)
@@ -120,7 +135,7 @@ class CameraController(
             SessionConfiguration.SESSION_REGULAR, outputs, handler::post,
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) = guarded {
-                    repeat(o, session, rawWanted)
+                    repeat(o, session)
                     o.session = session
                 }
 
@@ -128,13 +143,15 @@ class CameraController(
             }))
     }
 
-    /** Lets the preview run, with or without RAW frames. Focus, exposure and white balance are the same in both. */
-    private fun repeat(o: Open, session: CameraCaptureSession, withRaw: Boolean) {
+    /**
+     * Lets the preview run, with RAW frames if they are wanted at this moment.
+     * Focus, exposure and white balance are the same with and without.
+     */
+    private fun repeat(o: Open, session: CameraCaptureSession) {
+        val withRaw = gate.isOpen
         if (o.repeatsRaw == withRaw) return
         val raw = o.raw?.takeIf { withRaw }
-        raw?.setOnImageAvailableListener({ r ->
-            if (open === o) r.acquireLatestImage()?.use { showRaw(camera.plane(it)) }
-        }, handler)
+        raw?.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.let(gate::offer) }, handler)
         val targets = listOfNotNull(o.preview, raw?.surface).toTypedArray()
         session.setRepeatingRequest(request(o, CameraDevice.TEMPLATE_PREVIEW, *targets).build(), object :
             CameraCaptureSession.CaptureCallback() {
@@ -147,28 +164,20 @@ class CameraController(
 
     /** Taking a picture ends the RAW preview; call this again to get it back. */
     fun setRawPreview(on: Boolean) {
-        handler.post {
-            rawWanted = on
-            open?.let { o -> o.session?.let { guarded { repeat(o, it, on) } } }
-        }
+        if (on) gate.open() else gate.close()
+        handler.post { open?.let { o -> o.session?.let { guarded { repeat(o, it) } } } }
     }
 
-    /** Runs [block] on the camera thread and waits for it. */
+    /** Runs [block] on the camera thread and waits for it. If that takes too long, it does not run later either. */
     private fun onCameraThread(block: () -> Unit) {
-        val done = CompletableFuture<Unit>()
-        val posted = handler.post {
-            try {
-                done.complete(block())
-            } catch (e: Exception) {
-                done.completeExceptionally(e)
-            }
-        }
-        if (!posted) throw IOException("the camera was closed")
+        val task = FutureTask(block, Unit)
+        if (!handler.post(task)) throw IOException("the camera was closed")
         try {
-            done.get(THREAD_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            task.get(THREAD_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         } catch (e: ExecutionException) {
             throw IOException("capture: ${e.cause?.message}", e)
         } catch (e: TimeoutException) {
+            task.cancel(false)
             throw IOException("the camera thread does not answer", e)
         }
     }
@@ -195,7 +204,8 @@ class CameraController(
         if (session == null || raw == null) throw IOException("the camera is not ready")
         try {
             // RAW frames could slow down the convergence now and the USB transfer later.
-            onCameraThread { repeat(o, session, withRaw = false) }
+            gate.close()
+            onCameraThread { repeat(o, session) }
             val converged = converge(o, session)
             val capture = still(o, session, raw, converged)
             release(o, session)
@@ -247,7 +257,9 @@ class CameraController(
         val result = CompletableFuture<TotalCaptureResult>()
         val filter = StillFilter(Image::getTimestamp, image::complete)     // camera thread only
         onCameraThread {
-            raw.setOnImageAvailableListener({ r -> r.acquireNextImage()?.let(filter::onImage) }, handler)
+            raw.setOnImageAvailableListener({ r ->
+                while (true) filter.onImage(r.acquireNextImage() ?: break)
+            }, handler)
         }
         session.capture(request(o, CameraDevice.TEMPLATE_STILL_CAPTURE, raw.surface).build(), object :
             CameraCaptureSession.CaptureCallback() {
@@ -295,15 +307,16 @@ class CameraController(
      */
     fun stop() {
         stopped = true
-        handler.post {
-            open?.close()
-            open = null
-        }
+        gate.close()
+        handler.post(::closeCamera)
         thread.quitSafely()
         thread.join(THREAD_TIMEOUT_MS)
+        converter.shutdown()
     }
 
     private companion object {
+        /** One in conversion for the preview, and two in the hands of acquireLatestImage or [StillFilter]. */
+        const val RAW_IMAGES = 3
         const val SKIP_FRAMES = 4
         const val CONVERGE_TIMEOUT_MS = 4000L
         const val STILL_TIMEOUT_MS = 10_000L

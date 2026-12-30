@@ -41,7 +41,6 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
 
     private val preview by lazy { findViewById<PreviewView>(R.id.preview) }
     private val rawPreview by lazy { findViewById<RawPreviewView>(R.id.rawPreview) }
-    private val rawHint by lazy { findViewById<TextView>(R.id.rawHint) }
     private val picture by lazy { findViewById<ImageView>(R.id.picture) }
     private val hint by lazy { findViewById<TextView>(R.id.hint) }
     private val status by lazy { findViewById<TextView>(R.id.status) }
@@ -182,7 +181,7 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
             controller = null
             rawPreview.clear()
         } else if (controller == null && texture != null && camera != null) {
-            controller = CameraController(this, camera, { rawPreview.show(camera, it) }) { message ->
+            controller = CameraController(this, camera, rawPreview) { message ->
                 Diagnostics.add(Diagnostics.Section.CAMERA, "error" to message)
                 runOnUiThread { if (job == null) status.text = getString(R.string.camera_error, message) }
             }.also { it.start(texture) }
@@ -262,8 +261,11 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
         picture.visibility = View.GONE
         picture.setImageDrawable(null)
         back.visibility = View.INVISIBLE
-        showStatus(getString(
-            if (!usePattern && rawCamera?.supported != true) R.string.no_raw_camera else R.string.ready))
+        showStatus(getString(when {
+            !usePattern && rawCamera?.supported != true -> R.string.no_raw_camera
+            showRaw -> R.string.ready_raw
+            else -> R.string.ready
+        }))
         refresh()
     }
 
@@ -276,10 +278,8 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
         val choice = !running && !usePattern && rawCamera?.supported == true
         for (i in 0 until previewMode.childCount) previewMode.getChildAt(i).isEnabled = choice
         rawPreview.visibility = if (showRaw) View.VISIBLE else View.GONE
-        val aiming = picture.visibility != View.VISIBLE
-        rawHint.visibility = if (showRaw && mayUseCamera && aiming) View.VISIBLE else View.GONE
         // While a picture is made the controller itself ends the RAW preview when it has to.
-        if (!running) controller?.setRawPreview(showRaw && aiming)
+        if (!running) controller?.setRawPreview(showRaw && picture.visibility != View.VISIBLE)
         progress.visibility = if (running) View.VISIBLE else View.INVISIBLE
         if (!running) progress.progress = 0
         shutter.setText(when {

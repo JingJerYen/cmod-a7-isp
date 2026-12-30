@@ -9,15 +9,14 @@
     <string name="preview">預覽</string>
     <string name="preview_colour">彩色</string>
     <string name="preview_raw">RAW 黑白</string>
-    <string name="raw_hint">未校正的 RAW，畫面偏暗、有格紋都是正常的</string>
     <string name="target">處理</string>
     <string name="target_board">USB 開發板</string>
     <string name="target_simulator">模擬器</string>
     <string name="size">尺寸</string>
     <string name="size_value">%1$d×%2$d</string>
     <string name="size_largest">最大 %1$d×%2$d</string>
-    <string name="check">逐位元組核對（與模型比較）</string>
-    <string name="isp_awb">由 ISP 自動白平衡</string>
+    <string name="check">逐位元組核對</string>
+    <string name="isp_awb">ISP 自動白平衡</string>
     <string name="estimate">傳輸約需 %1$d 秒</string>
     <string name="estimate_simulator">模擬器不需傳輸</string>
     <string name="shutter">拍照</string>
@@ -31,6 +30,7 @@
     <string name="board_ready">開發板：已連接</string>
 
     <string name="ready">準備好了。</string>
+    <string name="ready_raw">準備好了。\n未校正的 RAW，畫面偏暗是正常的。</string>
     <string name="connecting">連線中…</string>
     <string name="waiting_for_board">等待開發板回應…（接上電源後約需 6 秒載入）</string>
     <string name="capturing">對焦與測光中，請拿穩手機…</string>
