@@ -18,7 +18,8 @@ import java.util.EnumMap
  */
 object Diagnostics {
     enum class Section(val title: String) {
-        APP("App 與手機"), CAMERA("相機"), CAPTURE("最近一次拍攝"), USB("USB"), RUN("最近一次處理"), CRASH("上次閃退"),
+        APP("App 與手機"), CAMERA("相機"), PREVIEW("即時預覽"), CAPTURE("最近一次拍攝"), USB("USB"),
+        RUN("最近一次處理"), CRASH("上次閃退"),
     }
 
     private val sections = EnumMap<Section, String>(Section::class.java)
@@ -54,6 +55,8 @@ object Diagnostics {
             "used" to c.id,
             "usable RAW" to c.supported,
             "RAW_SENSOR sizes" to c.rawSizes.joinToString(),
+            "RAW_SENSOR min frame duration" to c.rawFrameDuration?.let { "%.1f ms".format(it / 1e6) },
+            "RAW_SENSOR stall duration" to c.rawStallDuration?.let { "%.1f ms".format(it / 1e6) },
             "preview size" to c.previewSize,
             "CFA arrangement" to c.cfa?.let { listOf("RGGB", "GRBG", "GBRG", "BGGR").getOrNull(it) ?: "code $it" },
             "white level" to c.whiteLevel,

@@ -22,6 +22,9 @@ class RawCamera private constructor(val id: String, val traits: CameraCharacteri
     private val streams = traits[CC.SCALER_STREAM_CONFIGURATION_MAP]
     val rawSizes: List<Size> = streams?.getOutputSizes(ImageFormat.RAW_SENSOR)?.toList().orEmpty()
     val rawSize: Size? = rawSizes.maxByOrNull { it.width.toLong() * it.height }
+    /** Shortest time between RAW frames, and what each adds to the frame time of the other streams, in ns. */
+    val rawFrameDuration: Long? = rawSize?.let { streams?.getOutputMinFrameDuration(ImageFormat.RAW_SENSOR, it) }
+    val rawStallDuration: Long? = rawSize?.let { streams?.getOutputStallDuration(ImageFormat.RAW_SENSOR, it) }
     val orientation = traits[CC.SENSOR_ORIENTATION] ?: 0
     val cfa: Int? = traits[CC.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT]
     val whiteLevel: Int? = traits[CC.SENSOR_INFO_WHITE_LEVEL]
@@ -55,6 +58,11 @@ class RawCamera private constructor(val id: String, val traits: CameraCharacteri
         val p = image.planes[0]
         return RawPlane(p.buffer, image.width, image.height, p.rowStride, p.pixelStride, cfa!!)
     }
+
+    /** [region], unless the image is not of the size that was asked for. */
+    fun regionOf(plane: RawPlane): Downscaler.Region =
+        region!!.takeIf { it.left + it.width <= plane.width && it.top + it.height <= plane.height }
+            ?: Downscaler.Region(0, 0, plane.width, plane.height)
 
     fun whiteLevelOf(r: CaptureResult) = r[CR.SENSOR_DYNAMIC_WHITE_LEVEL]?.takeIf { it > 0 } ?: whiteLevel!!
 

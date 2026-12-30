@@ -2,8 +2,6 @@
 package cmoda7.ispcam.core
 
 import cmoda7.ispcam.core.Downscaler.Region
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -11,20 +9,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DownscalerTest {
-    /** Like a camera's buffer: padded rows, but no padding behind the last sample. */
-    private fun plane(
-        w: Int, h: Int, bayer: Int = 0, pixelStride: Int = 2, padding: Int = 0, sample: (Int, Int) -> Int,
-    ): RawPlane {
-        val rowStride = w * pixelStride + padding
-        val b = ByteBuffer.allocateDirect((h - 1) * rowStride + (w - 1) * pixelStride + 2)
-        while (b.hasRemaining()) b.put(0xee.toByte())
-        b.order(ByteOrder.LITTLE_ENDIAN)
-        for (y in 0 until h) for (x in 0 until w)
-            b.putShort(y * rowStride + x * pixelStride, sample(x, y).toShort())
-        b.rewind()
-        return RawPlane(b, w, h, rowStride, pixelStride, bayer)
-    }
-
     @Test fun `expected Pixel 6 geometry`() {
         val r = Region(0, 0, 4080, 3072)
         assertEquals(ScalePlan(0, 0, 4, 1020, 768), Downscaler.planLargest(r))

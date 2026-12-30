@@ -40,12 +40,15 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
     private var askedForBoard: String? = null           // device name: a new connection gets a new one
 
     private val preview by lazy { findViewById<PreviewView>(R.id.preview) }
+    private val rawPreview by lazy { findViewById<RawPreviewView>(R.id.rawPreview) }
+    private val rawHint by lazy { findViewById<TextView>(R.id.rawHint) }
     private val picture by lazy { findViewById<ImageView>(R.id.picture) }
     private val hint by lazy { findViewById<TextView>(R.id.hint) }
     private val status by lazy { findViewById<TextView>(R.id.status) }
     private val progress by lazy { findViewById<ProgressBar>(R.id.progress) }
     private val boardState by lazy { findViewById<TextView>(R.id.boardState) }
     private val source by lazy { findViewById<RadioGroup>(R.id.source) }
+    private val previewMode by lazy { findViewById<RadioGroup>(R.id.previewMode) }
     private val target by lazy { findViewById<RadioGroup>(R.id.target) }
     private val size by lazy { findViewById<RadioGroup>(R.id.size) }
     private val check by lazy { findViewById<Switch>(R.id.check) }
@@ -55,6 +58,8 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
     private val back by lazy { findViewById<Button>(R.id.back) }
 
     private val usePattern get() = source.checkedRadioButtonId == R.id.sourcePattern
+    private val showRaw get() =
+        !usePattern && rawCamera?.supported == true && previewMode.checkedRadioButtonId == R.id.previewRaw
     private val useSimulator get() = target.checkedRadioButtonId == R.id.targetSimulator
     private val mayUseCamera get() = checkSelfPermission(CAMERA) == PERMISSION_GRANTED
     private val chosenSize get() = when (size.checkedRadioButtonId) {
@@ -78,6 +83,10 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
             showPreview()
             updateCamera()
         }
+        previewMode.setOnCheckedChangeListener { _, _ ->
+            rawPreview.clear()                          // the colour preview shows until the first frame is there
+            showPreview()
+        }
         target.setOnCheckedChangeListener { _, _ ->
             askForPermissions()
             refresh()
@@ -88,6 +97,8 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
         back.setOnClickListener { showPreview() }
         findViewById<Button>(R.id.diagnostics).setOnClickListener {
             Diagnostics.setUsb(finder.usb, finder.board)
+            Diagnostics.set(Diagnostics.Section.PREVIEW,
+                "preview" to if (showRaw) "RAW" else "colour", "RAW preview" to rawPreview.statistics)
             startActivity(Intent(this, DiagnosticsActivity::class.java))
         }
         showPreview()
@@ -169,8 +180,9 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
         if (!wanted) {
             controller?.stop()
             controller = null
+            rawPreview.clear()
         } else if (controller == null && texture != null && camera != null) {
-            controller = CameraController(this, camera) { message ->
+            controller = CameraController(this, camera, { rawPreview.show(camera, it) }) { message ->
                 Diagnostics.add(Diagnostics.Section.CAMERA, "error" to message)
                 runOnUiThread { if (job == null) status.text = getString(R.string.camera_error, message) }
             }.also { it.start(texture) }
@@ -228,6 +240,7 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
         job = null
         this.picture.setImageBitmap(picture)
         this.picture.visibility = View.VISIBLE
+        rawPreview.clear()                              // the next view through the finder starts afresh
         back.visibility = View.VISIBLE
         refresh()
         showStatus(text, bad = !good)
@@ -260,6 +273,13 @@ class MainActivity : Activity(), BoardFinder.Listener, PictureJob.Ui, TextureVie
         for (group in listOf(source, target, size))
             for (i in 0 until group.childCount) group.getChildAt(i).isEnabled = !running
         for (v in listOf(check, ispAwb, back)) v.isEnabled = !running
+        val choice = !running && !usePattern && rawCamera?.supported == true
+        for (i in 0 until previewMode.childCount) previewMode.getChildAt(i).isEnabled = choice
+        rawPreview.visibility = if (showRaw) View.VISIBLE else View.GONE
+        val aiming = picture.visibility != View.VISIBLE
+        rawHint.visibility = if (showRaw && mayUseCamera && aiming) View.VISIBLE else View.GONE
+        // While a picture is made the controller itself ends the RAW preview when it has to.
+        if (!running) controller?.setRawPreview(showRaw && aiming)
         progress.visibility = if (running) View.VISIBLE else View.INVISIBLE
         if (!running) progress.progress = 0
         shutter.setText(when {

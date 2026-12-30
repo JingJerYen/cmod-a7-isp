@@ -133,9 +133,7 @@ class PictureJob(
 
     private fun shotOf(c: RawCamera, capture: RawCapture): Shot {
         val plane = c.plane(capture.image)
-        // the image itself decides, in case it is not the size that was asked for
-        val region = c.region!!.takeIf { it.left + it.width <= plane.width && it.top + it.height <= plane.height }
-            ?: Downscaler.Region(0, 0, plane.width, plane.height)
+        val region = c.regionOf(plane)
         val plan = settings.size.plan(region)
         val white = c.whiteLevelOf(capture.result)
         val tuning = Registers.from(c.colourOf(capture.result))

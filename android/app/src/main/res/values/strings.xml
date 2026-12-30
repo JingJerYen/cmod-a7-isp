@@ -6,6 +6,10 @@
     <string name="source">來源</string>
     <string name="source_camera">相機</string>
     <string name="source_pattern">測試圖</string>
+    <string name="preview">預覽</string>
+    <string name="preview_colour">彩色</string>
+    <string name="preview_raw">RAW 黑白</string>
+    <string name="raw_hint">未校正的 RAW，畫面偏暗、有格紋都是正常的</string>
     <string name="target">處理</string>
     <string name="target_board">USB 開發板</string>
     <string name="target_simulator">模擬器</string>

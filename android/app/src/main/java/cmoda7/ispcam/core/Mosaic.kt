@@ -39,9 +39,12 @@ object Downscaler {
     data class Region(val left: Int, val top: Int, val width: Int, val height: Int)
 
     /** The whole region at the smallest factor that fits the ISP. */
-    fun planLargest(region: Region): ScalePlan {
+    fun planLargest(region: Region) = planWithin(region, IspConfig.MAX_WIDTH, IspConfig.MAX_HEIGHT)
+
+    /** The whole region at the smallest factor that gives at most [maxWidth] x [maxHeight]. */
+    fun planWithin(region: Region, maxWidth: Int, maxHeight: Int): ScalePlan {
         val r = evenOrigin(region)
-        val k = maxOf(1, ceilDiv(r.width, IspConfig.MAX_WIDTH), ceilDiv(r.height, IspConfig.MAX_HEIGHT))
+        val k = maxOf(1, ceilDiv(r.width, maxWidth), ceilDiv(r.height, maxHeight))
         return centred(r, k, r.width / k, r.height / k)
     }
 

@@ -21,6 +21,8 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
+import cmoda7.ispcam.core.RawPlane
+import cmoda7.ispcam.core.StillFilter
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -28,10 +30,16 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * Preview and RAW capture with plain Camera2. [start] and [stop] belong to the
- * main thread; [capture] blocks and belongs to a worker thread.
+ * Preview and RAW capture with plain Camera2. [start], [setRawPreview] and [stop]
+ * belong to the main thread; [capture] blocks and belongs to a worker thread.
+ *
+ * @param showRaw gets the frames of the RAW preview on the camera thread, one
+ *   after another. Frames that arrive while it works are skipped.
  */
-class CameraController(context: Context, val camera: RawCamera, private val report: (String) -> Unit) {
+class CameraController(
+    context: Context, val camera: RawCamera, private val showRaw: (RawPlane) -> Unit,
+    private val report: (String) -> Unit,
+) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private val thread = HandlerThread("camera").apply { start() }
     private val handler = Handler(thread.looper)
@@ -40,6 +48,7 @@ class CameraController(context: Context, val camera: RawCamera, private val repo
     private class Open(val device: CameraDevice, val preview: Surface, val raw: ImageReader?) {
         @Volatile var session: CameraCaptureSession? = null
         @Volatile var onPreviewResult: ((TotalCaptureResult) -> Unit)? = null
+        var repeatsRaw: Boolean? = null                 // null: no preview yet; camera thread only
         private var closed = false
 
         /** Closing the reader frees the pixels of its images, so it waits until nobody reads them. */
@@ -59,6 +68,7 @@ class CameraController(context: Context, val camera: RawCamera, private val repo
 
     @Volatile private var open: Open? = null
     @Volatile private var stopped = false
+    private var rawWanted = false                       // camera thread only
 
     private fun failed(reason: String) {
         if (!stopped) report(reason)
@@ -110,12 +120,7 @@ class CameraController(context: Context, val camera: RawCamera, private val repo
             SessionConfiguration.SESSION_REGULAR, outputs, handler::post,
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) = guarded {
-                    session.setRepeatingRequest(request(o, CameraDevice.TEMPLATE_PREVIEW, preview).build(), object :
-                        CameraCaptureSession.CaptureCallback() {
-                        override fun onCaptureCompleted(
-                            s: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult,
-                        ) { o.onPreviewResult?.invoke(result) }
-                    }, handler)
+                    repeat(o, session, rawWanted)
                     o.session = session
                 }
 
@@ -123,8 +128,53 @@ class CameraController(context: Context, val camera: RawCamera, private val repo
             }))
     }
 
-    private fun request(o: Open, template: Int, target: Surface) = o.device.createCaptureRequest(template).apply {
-        addTarget(target)
+    /** Lets the preview run, with or without RAW frames. Focus, exposure and white balance are the same in both. */
+    private fun repeat(o: Open, session: CameraCaptureSession, withRaw: Boolean) {
+        if (o.repeatsRaw == withRaw) return
+        val raw = o.raw?.takeIf { withRaw }
+        raw?.setOnImageAvailableListener({ r ->
+            if (open === o) r.acquireLatestImage()?.use { showRaw(camera.plane(it)) }
+        }, handler)
+        val targets = listOfNotNull(o.preview, raw?.surface).toTypedArray()
+        session.setRepeatingRequest(request(o, CameraDevice.TEMPLATE_PREVIEW, *targets).build(), object :
+            CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(
+                s: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult,
+            ) { o.onPreviewResult?.invoke(result) }
+        }, handler)
+        o.repeatsRaw = withRaw
+    }
+
+    /** Taking a picture ends the RAW preview; call this again to get it back. */
+    fun setRawPreview(on: Boolean) {
+        handler.post {
+            rawWanted = on
+            open?.let { o -> o.session?.let { guarded { repeat(o, it, on) } } }
+        }
+    }
+
+    /** Runs [block] on the camera thread and waits for it. */
+    private fun onCameraThread(block: () -> Unit) {
+        val done = CompletableFuture<Unit>()
+        val posted = handler.post {
+            try {
+                done.complete(block())
+            } catch (e: Exception) {
+                done.completeExceptionally(e)
+            }
+        }
+        if (!posted) throw IOException("the camera was closed")
+        try {
+            done.get(THREAD_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (e: ExecutionException) {
+            throw IOException("capture: ${e.cause?.message}", e)
+        } catch (e: TimeoutException) {
+            throw IOException("the camera thread does not answer", e)
+        }
+    }
+
+    private fun request(o: Open, template: Int, vararg to: Surface) = o.device.createCaptureRequest(template).apply {
+        to.forEach(::addTarget)
         set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
         set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON)
         set(CaptureRequest.CONTROL_AWB_MODE, CameraMetadata.CONTROL_AWB_MODE_AUTO)
@@ -144,6 +194,8 @@ class CameraController(context: Context, val camera: RawCamera, private val repo
         val raw = o?.raw
         if (session == null || raw == null) throw IOException("the camera is not ready")
         try {
+            // RAW frames could slow down the convergence now and the USB transfer later.
+            onCameraThread { repeat(o, session, withRaw = false) }
             val converged = converge(o, session)
             val capture = still(o, session, raw, converged)
             release(o, session)
@@ -191,14 +243,17 @@ class CameraController(context: Context, val camera: RawCamera, private val repo
     }
 
     private fun still(o: Open, session: CameraCaptureSession, raw: ImageReader, converged: Boolean): RawCapture {
-        while (true) (raw.acquireNextImage() ?: break).close()      // left over from a failed attempt
         val image = CompletableFuture<Image>()
         val result = CompletableFuture<TotalCaptureResult>()
-        raw.setOnImageAvailableListener({ r ->
-            r.acquireNextImage()?.let { if (!image.complete(it)) it.close() }
-        }, handler)
+        val filter = StillFilter(Image::getTimestamp, image::complete)     // camera thread only
+        onCameraThread {
+            raw.setOnImageAvailableListener({ r -> r.acquireNextImage()?.let(filter::onImage) }, handler)
+        }
         session.capture(request(o, CameraDevice.TEMPLATE_STILL_CAPTURE, raw.surface).build(), object :
             CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureStarted(s: CameraCaptureSession, request: CaptureRequest, time: Long, frame: Long) =
+                filter.onStarted(time)
+
             override fun onCaptureCompleted(s: CameraCaptureSession, request: CaptureRequest, r: TotalCaptureResult) {
                 result.complete(r)
             }
@@ -218,8 +273,11 @@ class CameraController(context: Context, val camera: RawCamera, private val repo
         } catch (e: ExecutionException) {
             throw IOException(e.cause?.message, e)
         } finally {
-            // After a failure the image is closed here or, if it is still to come, by the listener.
-            if (!delivered && !image.cancel(false)) image.getNow(null)?.close()
+            // After a failure the image is closed here or, if it is still to come, by the filter.
+            if (!delivered) {
+                if (!image.cancel(false)) image.getNow(null)?.close()
+                handler.post(filter::giveUp)
+            }
         }
     }
 
@@ -242,13 +300,13 @@ class CameraController(context: Context, val camera: RawCamera, private val repo
             open = null
         }
         thread.quitSafely()
-        thread.join(CLOSE_TIMEOUT_MS)
+        thread.join(THREAD_TIMEOUT_MS)
     }
 
     private companion object {
         const val SKIP_FRAMES = 4
         const val CONVERGE_TIMEOUT_MS = 4000L
         const val STILL_TIMEOUT_MS = 10_000L
-        const val CLOSE_TIMEOUT_MS = 2000L
+        const val THREAD_TIMEOUT_MS = 2000L
     }
 }

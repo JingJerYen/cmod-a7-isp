@@ -41,6 +41,27 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center" />
 
+        <cmoda7.ispcam.app.RawPreviewView
+            android:id="@+id/rawPreview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/rawHint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_margin="8dp"
+            android:background="#99000000"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="4dp"
+            android:text="@string/raw_hint"
+            android:textColor="@color/text"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/hint"
             android:layout_width="match_parent"
@@ -114,6 +135,37 @@
                     android:id="@+id/sourcePattern"
                     style="@style/Segment"
                     android:text="@string/source_pattern" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/OptionLabel"
+                android:text="@string/preview" />
+
+            <RadioGroup
+                android:id="@+id/previewMode"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:checkedButton="@+id/previewColour"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@id/previewColour"
+                    style="@style/Segment"
+                    android:text="@string/preview_colour" />
+
+                <RadioButton
+                    android:id="@+id/previewRaw"
+                    style="@style/Segment"
+                    android:text="@string/preview_raw" />
             </RadioGroup>
         </LinearLayout>
 
