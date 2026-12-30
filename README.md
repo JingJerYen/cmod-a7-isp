@@ -28,12 +28,13 @@ settings, the full pipeline with automatic white balance. Produced by
 | | |
 |---|---|
 | RTL vs. bit-exact Python model | 17 tests, every output sample identical (`make test-core`) |
-| Board design through its UART pins | passes, including ±2.5 % baud rate error (`make test-uart`) |
+| Board design through its UART pins | passes at 12 Mbaud, including ±2.5 % baud rate error (`make test-uart`) |
 | Synthesised netlists (Yosys) | pass both suites (`make test-gate`) |
 | Place and route for XC7A35T-1CPG236 | done with nextpnr-xilinx, bitstream generated |
-| **Real hardware** | **not tested yet** – the author had no board at hand |
+| Real hardware, 1 Mbaud | the Vivado bitstream from before the link was sped up returned bit-exact frames up to 640×480 on a Cmod A7-35T |
+| **Real hardware, 12 Mbaud** | **not tested yet**; simulation only |
 
-Until someone has run it on a board, treat the bitstream flow as "should
+Until someone has run the 12 Mbaud version on a board, treat it as "should
 work". `host/isp_uart.py process … --check` compares what the FPGA returns
 with the model, so a single command tells you whether your board agrees.
 
@@ -89,7 +90,8 @@ stuck pixels), runs it through the simulated RTL and writes `build/demo.png`.
 
 The demo design (`boards/cmod_a7`) needs nothing but the board and a USB
 cable: the PC sends a RAW frame over the on-board USB-UART bridge and gets the
-processed picture back. Everything runs from the 12 MHz oscillator.
+processed picture back at 12 Mbaud, the most the board's USB chip can do. An
+MMCM turns the 12 MHz oscillator into the 48 MHz everything runs at.
 
 **Build** with the [openXC7](https://github.com/openXC7) toolchain (A7-35T):
 
@@ -114,7 +116,7 @@ For the A7-15T variant, or if you prefer Vivado:
 vivado -mode batch -source boards/cmod_a7/build_vivado.tcl
 ```
 
-That script was written blind and has not been run yet;
+The script has been run with Vivado 2026.1 on Windows;
 [docs/vivado-handoff.md](docs/vivado-handoff.md) lists what is left to do on a
 machine with Vivado and a board, and
 [docs/toolchain-comparison.md](docs/toolchain-comparison.md) compares the two
@@ -137,12 +139,22 @@ host/isp_uart.py -p /dev/ttyUSB1 info
 host/isp_uart.py -p /dev/ttyUSB1 process photo.jpg --from-rgb -o out.png --check
 ```
 
-A 640×480 frame takes about 10 s at 1 Mbaud. `led[1]` is on while a frame is
+A 640×480 frame takes about 0.8 s (calculated from the line rate, 12 Mbaud).
+Plug the board into a USB 2.0 or faster port. `led[1]` is on while a frame is
 streaming, the red LED lights if the return path ever overflowed, `btn[0]` is
 reset. The UART protocol is described at the top of
-`boards/cmod_a7/rtl/cmod_a7_uart_top.v`. If you write your own host program, open
-the port with two stop bits: with one, the board cannot return pixels as fast
-as they arrive and frames above about 28000 pixels lose bytes.
+`boards/cmod_a7/rtl/cmod_a7_uart_top.v`.
+
+The baud rate is fixed when the bitstream is built, and the host has to use the
+same one. There is no flow control, so a computer that cannot take 1.2 MB/s
+without pausing loses bytes; `isp_uart.py` then reports how many arrived. In that
+case build for 3 Mbaud (`make bit BAUD=3000000`, or `-tclargs xc7a35tcpg236-1
+83.33 vivado_3m 3000000` with Vivado) and pass `-b 3000000`.
+
+Bitstreams from before that change run at 1 Mbaud: pass `-b 1000000`, or pick
+that rate in the viewer. They also need two stop bits, since they cannot return
+pixels as fast as they arrive and frames above about 28000 pixels lose bytes
+otherwise. `isp_uart.py` and the viewer take care of that up to 1 Mbaud.
 
 ### Viewer in the browser (PC or Android phone)
 

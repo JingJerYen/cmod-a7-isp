@@ -13,12 +13,15 @@
 //                       needed; the FIFO only absorbs baud rate tolerance.
 // A command that stalls for ~0.35 s is abandoned, so the link always resyncs.
 //
-// Everything runs from the 12 MHz board oscillator; no PLL.
+// Everything runs from one 48 MHz clock made from the 12 MHz oscillator, which
+// is four clocks per bit at 12 Mbaud, the fastest the board's FT2232H can go.
+// CLK_HZ = 12_000_000 does without the MMCM and allows up to 3 Mbaud.
 `default_nettype none
 module cmod_a7_uart_top #(
-    parameter CLK_HZ     = 12_000_000,
-    parameter BAUD       = 1_000_000,
-    parameter TIMEOUT_W  = 22,
+    parameter CLK_HZ     = 48_000_000,      // 48 or 12 MHz, see clk_gen.v
+    parameter BAUD       = 12_000_000,      // at most CLK_HZ / 4
+    parameter TIMEOUT_W  = 24,
+    parameter FIFO_AW    = 11,              // return FIFO: 2^FIFO_AW bytes
     parameter DEF_WIDTH  = 640,
     parameter DEF_HEIGHT = 480
 ) (
@@ -33,15 +36,18 @@ module cmod_a7_uart_top #(
 );
     localparam CLKS_PER_BIT = CLK_HZ / BAUD;
 
-    wire clk = sysclk;
+    wire clk, locked;
+    clk_gen #(.CLK_HZ(CLK_HZ)) u_clk (.sysclk(sysclk), .clk(clk), .locked(locked));
 
     // ------------------------------------------------------------------ reset
     reg [1:0] btn_sync = 2'b00;
+    reg [1:0] lock_sync = 2'b00;
     reg [7:0] rst_cnt  = 8'd0;
     reg       rst      = 1'b1;
     always @(posedge clk) begin
-        btn_sync <= {btn_sync[0], btn[0]};
-        if (btn_sync[1]) begin
+        btn_sync  <= {btn_sync[0], btn[0]};
+        lock_sync <= {lock_sync[0], locked};
+        if (btn_sync[1] || !lock_sync[1]) begin
             rst_cnt <= 8'd0;
             rst     <= 1'b1;
         end else if (rst_cnt != 8'hFF) begin
@@ -63,10 +69,15 @@ module cmod_a7_uart_top #(
     reg  [7:0] fifo_wdata;
     wire       fifo_full, fifo_empty;
     wire [7:0] fifo_rdata;
-    reg        fifo_rd, tx_valid;
+    reg        tx_valid;
     wire       tx_ready;
 
-    sync_fifo #(.DW(8), .AW(11)) u_fifo (
+    // Bytes come back at the rate they arrive, so the transmitter must not
+    // pause between them: while one is on the wire the next is already waiting
+    // in fifo_rdata (tx_valid).
+    wire       fifo_rd = !fifo_empty && (!tx_valid || tx_ready);
+
+    sync_fifo #(.DW(8), .AW(FIFO_AW)) u_fifo (
         .clk(clk), .rst(rst),
         .wr_en(fifo_wr), .wr_data(fifo_wdata), .full(fifo_full),
         .rd_en(fifo_rd), .rd_data(fifo_rdata), .empty(fifo_empty)
@@ -76,15 +87,10 @@ module cmod_a7_uart_top #(
         .ready(tx_ready), .txd(uart_rxd_out)
     );
 
-    // pop one byte at a time: rd -> data valid -> tx
     always @(posedge clk) begin
-        if (rst) begin
-            fifo_rd  <= 1'b0;
-            tx_valid <= 1'b0;
-        end else begin
-            fifo_rd  <= tx_ready && !fifo_empty && !fifo_rd && !tx_valid;
-            tx_valid <= fifo_rd;
-        end
+        if (rst)           tx_valid <= 1'b0;
+        else if (fifo_rd)  tx_valid <= 1'b1;
+        else if (tx_ready) tx_valid <= 1'b0;
     end
 
     // -------------------------------------------------------------------- ISP
@@ -191,22 +197,22 @@ module cmod_a7_uart_top #(
                 fifo_wdata <= ser_data[23:16];
                 ser_data   <= {ser_data[15:0], 8'h00};
                 ser_left   <= ser_left - 1'b1;
-                if (fifo_full) overflow <= 1'b1;
             end
-            // reading STATUS clears the sticky overflow flag
-            if (reply_req && reg_addr == 8'h30) overflow <= 1'b0;
+            // sticky: set when the FIFO drops a byte, cleared by reading STATUS
+            if (fifo_wr && fifo_full)                overflow <= 1'b1;
+            else if (reply_req && reg_addr == 8'h30) overflow <= 1'b0;
         end
     end
 
     // ------------------------------------------------------------------- LEDs
-    reg [23:0] beat = 24'd0;
+    reg [25:0] beat = 26'd0;
     always @(posedge clk) beat <= beat + 1'b1;
 
     wire streaming = (state >= S_P_LO);
-    assign led[0] = beat[23];           // heartbeat, ~0.7 Hz
+    assign led[0] = beat[25];           // heartbeat, ~0.7 Hz
     assign led[1] = streaming;
     assign led0_r = ~overflow;
-    assign led0_g = ~(streaming & beat[18]);
+    assign led0_g = ~(streaming & beat[20]);
     assign led0_b = 1'b1;
 
     // btn[1] is unused

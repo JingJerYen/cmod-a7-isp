@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Board-level testbench: talks to cmod_a7_uart_top through its UART pins,
 // exactly as the host would. Stimulus (+stim) is one 16-bit hex word per line:
-//   00BB  send byte BB        1NNN  stay idle for NNN * 256 clocks
+//   00BB  send byte BB        1NNN  stay idle for NNN * 256 sysclk cycles
 //   FFFF  end
 // Every byte the FPGA sends is written to +out, one hex byte per line.
-// +bit_ps sets the host's bit period (default 1 000 000 ps = 1 Mbaud).
+// +bit_ps sets the host's bit period (default 83 333 ps = 12 Mbaud).
 // Compile with -DGATE to run the same test on a synthesised netlist.
 `timescale 1ps/1ps
 `default_nettype none
 module tb_cmod_a7_uart;
     parameter MAX_WORDS = 1 << 20;
+    parameter CLK_HZ = 48_000_000, BAUD = 12_000_000, FIFO_AW = 11;     // for the RTL only
     localparam CLK_HALF = 41_667;       // 12 MHz
 
     reg  sysclk = 1'b0;
@@ -21,7 +22,8 @@ module tb_cmod_a7_uart;
 `ifdef GATE          // post-synthesis netlist: parameters are frozen at their defaults
     cmod_a7_uart_top dut (
 `else
-    cmod_a7_uart_top #(.TIMEOUT_W(14), .DEF_WIDTH(24), .DEF_HEIGHT(16)) dut (
+    cmod_a7_uart_top #(.CLK_HZ(CLK_HZ), .BAUD(BAUD), .FIFO_AW(FIFO_AW),
+                       .TIMEOUT_W(14), .DEF_WIDTH(24), .DEF_HEIGHT(16)) dut (
 `endif
         .sysclk(sysclk), .btn(2'b00), .led(led),
         .led0_r(led0_r), .led0_g(led0_g), .led0_b(led0_b),
@@ -68,10 +70,10 @@ module tb_cmod_a7_uart;
     initial begin
         if (!$value$plusargs("stim=%s", stim_file)) stim_file = "stim.hex";
         if (!$value$plusargs("out=%s", out_file))   out_file  = "out.txt";
-        if (!$value$plusargs("bit_ps=%d", bit_ps))  bit_ps = 1_000_000;
+        if (!$value$plusargs("bit_ps=%d", bit_ps))  bit_ps = 83_333;
         $readmemh(stim_file, stim);
         fd = $fopen(out_file, "w");
-        repeat (400) @(posedge sysclk);         // power-on reset
+        repeat (2000) @(posedge sysclk);        // MMCM lock and power-on reset
         idx = 0;
         word = stim[0];
         while (word != 16'hFFFF) begin

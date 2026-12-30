@@ -21,7 +21,9 @@ BBASM       ?= bbasm
 PYPY        ?= pypy3
 FASM2FRAMES ?= fasm2frames
 FRAMES2BIT  ?= xc7frames2bit
-BAUD        ?= 1000000
+# 48 MHz comes from an MMCM. CLK_HZ=12000000 BAUD=3000000 does without it.
+CLK_HZ      ?= 48000000
+BAUD        ?= 12000000
 XDC         ?= cmod_a7.xdc
 SEED        ?= 1
 
@@ -44,7 +46,7 @@ SYNTH = synth_xilinx -flatten -abc9 -nosrl -arch xc7
 $(BUILD)/top.json: $(SRCS) $(ROOT)/rtl/gamma_srgb.vh
 	mkdir -p $(BUILD)
 	yosys -q -l $(BUILD)/synth.log -p "read_verilog -I$(ROOT)/rtl $(SRCS); \
-		chparam -set BAUD $(BAUD) $(TOP); \
+		chparam -set CLK_HZ $(CLK_HZ) -set BAUD $(BAUD) $(TOP); \
 		$(SYNTH) -top $(TOP); \
 		write_json $@; write_verilog -noattr $(BUILD)/top_synth.v"
 

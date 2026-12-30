@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IspModel, defaultConfig } from '../isp-model.js';
 import {
-  FtdiTransport, IspLink, SerialTransport, SimTransport, encFrames, flushPixels, ftdiDivisor,
+  FtdiTransport, IspLink, SerialTransport, SimTransport, encFrames, flushPixels, ftdiDivisor, stopBits,
 } from '../link.js';
 
 const pattern = (n, k) => Uint16Array.from({ length: n }, (_, i) => (i * k) % 1024);
@@ -19,7 +19,10 @@ test('FTDI baud rate divisors match the Linux ftdi_sio driver', () => {
   assert.equal(ftdiDivisor(3e6, false), 0);
 });
 
-// With one stop bit the host outruns the board and large frames lose bytes.
+test('only the old 1 Mbaud bitstreams get two stop bits', () => {
+  assert.deepEqual([115200, 1e6, 3e6, 12e6].map(stopBits), [2, 2, 1, 1]);
+});
+
 function withNavigator(value, fn) {
   const old = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', { value, configurable: true });
@@ -28,7 +31,7 @@ function withNavigator(value, fn) {
   });
 }
 
-test('Web Serial opens the port with two stop bits', async () => {
+for (const [baud, stop] of [[12e6, 1], [1e6, 2]]) test(`Web Serial, ${baud} baud`, async () => {
   let options;
   const port = {
     open: async (o) => { options = o; },
@@ -36,12 +39,12 @@ test('Web Serial opens the port with two stop bits', async () => {
     readable: { getReader: () => ({ read: async () => ({ done: true }) }) },
   };
   await withNavigator({ serial: { requestPort: async () => port } },
-    () => new SerialTransport().open(1e6));
-  assert.equal(options.baudRate, 1e6);
-  assert.equal(options.stopBits, 2);
+    () => new SerialTransport().open(baud));
+  assert.equal(options.baudRate, baud);
+  assert.equal(options.stopBits, stop);
 });
 
-test('WebUSB sets the FTDI chip to 8 data bits and two stop bits', async () => {
+for (const [baud, data] of [[12e6, 0x0008], [1e6, 0x1008]]) test(`WebUSB, ${baud} baud`, async () => {
   const setData = [];
   const iface = (interfaceNumber) => ({ interfaceNumber, alternate: { endpoints: [
     { direction: 'in', endpointNumber: 1, packetSize: 512 }, { direction: 'out', endpointNumber: 2 }] } });
@@ -55,8 +58,8 @@ test('WebUSB sets the FTDI chip to 8 data bits and two stop bits', async () => {
     },
   };
   await withNavigator({ usb: { requestDevice: async () => dev } },
-    () => new FtdiTransport().open(1e6));
-  assert.deepEqual(setData, [[0x1008, 2]]);            // stop bits in bits 12:11, channel B
+    () => new FtdiTransport().open(baud));
+  assert.deepEqual(setData, [[data, 2]]);              // stop bits in bits 12:11, channel B
 });
 
 test('frame command layout', () => {

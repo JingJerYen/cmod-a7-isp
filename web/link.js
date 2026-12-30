@@ -87,11 +87,12 @@ class ByteQueue {
   }
 }
 
-// The board needs 123 clocks to return a byte but only 120 to receive one with
-// a single stop bit; frames of more than about 28000 pixels (320x240, say) then
-// overrun its 2 KB FIFO and bytes get lost. The second stop bit slows the host
-// down to 132 clocks per byte.
-const STOP_BITS = 2;
+// The board returns bytes as fast as they can arrive, so one stop bit is enough.
+// The 1 Mbaud bitstreams built before it could do that needed 123 clocks to
+// return a byte and 120 to receive one; frames of more than about 28000 pixels
+// (320x240, say) then overran the 2 KB FIFO and bytes got lost. A second stop
+// bit slows the host down to 132 clocks per byte.
+export const stopBits = (baud) => (baud <= 1e6 ? 2 : 1);
 
 // ---------------------------------------------------------------- Web Serial
 export class SerialTransport {
@@ -100,7 +101,7 @@ export class SerialTransport {
 
   async open(baud) {
     this.port = await navigator.serial.requestPort();
-    await this.port.open({ baudRate: baud, stopBits: STOP_BITS, bufferSize: 1 << 16 });
+    await this.port.open({ baudRate: baud, stopBits: stopBits(baud), bufferSize: 1 << 20 });
     this.queue = new ByteQueue();
     this.writer = this.port.writable.getWriter();
     this.reader = this.port.readable.getReader();
@@ -161,7 +162,8 @@ export class FtdiTransport {
     const div = ftdiDivisor(baud, hiSpeed);
     await this.ctrl(SIO.RESET, 0);
     await this.ctrl(SIO.SET_BAUD, div & 0xffff, multi ? ((div >> 16) << 8) | this.port : div >> 16);
-    await this.ctrl(SIO.SET_DATA, 0x0008 | (STOP_BITS << 11));   // 8 data bits, no parity
+    // 8 data bits, no parity; bits 12:11 are 0 for one stop bit and 2 for two
+    await this.ctrl(SIO.SET_DATA, 0x0008 | (stopBits(baud) === 2 ? 2 << 11 : 0));
     await this.ctrl(SIO.SET_FLOW, 0);
     await this.ctrl(SIO.SET_LATENCY, 4);
     await this.ctrl(SIO.RESET, 1);                       // purge RX
@@ -182,7 +184,7 @@ export class FtdiTransport {
     const packet = this.epIn.packetSize;
     const pending = [];
     const issue = () => pending.push(this.dev.transferIn(this.epIn.endpointNumber, packet * 16));
-    for (let i = 0; i < 4; i++) issue();
+    for (let i = 0; i < 16; i++) issue();                // 128 kB, 0.1 s at 12 Mbaud
     while (!this.closed) {
       let res;
       try { res = await pending.shift(); } catch (e) { if (!this.closed) this.queue.fail(e); return; }
@@ -332,7 +334,7 @@ export class IspLink {
   async identify() {
     this.t.drain();
     let id;
-    try { id = await this.readReg(REG.ID); } catch { throw new Error('no answer from the board'); }
+    try { id = await this.readReg(REG.ID); } catch { throw new Error('no answer from the board (does the baud rate match the bitstream?)'); }
     if (id !== ISP_ID) throw new Error(`unexpected ID 0x${id.toString(16)}`);
     return this.readReg(REG.VERSION);
   }

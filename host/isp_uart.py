@@ -10,11 +10,15 @@
 with --from-rgb, any ordinary picture that is turned into a synthetic RAW
 frame first. --check runs the same frame through the bit-exact Python model
 and reports whether the FPGA returned exactly the same bytes.
+
+The baud rate has to be the one the bitstream was built for: 12 Mbaud by
+default, 1 Mbaud (-b 1000000) for bitstreams from before that.
 """
 import argparse
 import os
 import sys
 import threading
+import time
 
 import numpy as np
 
@@ -27,6 +31,7 @@ REG = dict(ID=0x00, VERSION=0x01, CTRL=0x02, WIDTH=0x03, HEIGHT=0x04,
            GAMMA_ADDR=0x20, GAMMA_DATA=0x21, STATUS=0x30, AWB_R=0x31, AWB_B=0x32,
            SUM_R=0x34, SUM_G=0x36, SUM_B=0x38, RESET=0x3F)
 ISP_ID = 0xA715
+DEFAULT_BAUD = 12_000_000
 
 
 def flush_pixels(width):
@@ -74,14 +79,26 @@ def enc_frames(frames, width):
 
 
 # ------------------------------------------------------------------ serial link
+def stop_bits(baud):
+    """Stop bits to open the port with.
+
+    The board returns bytes as fast as they can arrive, so one is enough. The
+    1 Mbaud bitstreams built before it could do that needed 123 clocks to return
+    a byte and 120 to receive one; frames of more than about 28000 pixels
+    (320x240, say) then overran the 2 KB FIFO and bytes got lost. A second stop
+    bit slows the host down to 132 clocks.
+    """
+    return 2 if baud <= 1_000_000 else 1
+
+
 class IspLink:
-    def __init__(self, port, baud=1_000_000, timeout=2.0):
+    def __init__(self, port, baud=DEFAULT_BAUD, timeout=2.0):
         import serial                                   # pyserial
-        # Two stop bits are required. The board needs 123 clocks to return a byte
-        # but only 120 to receive one with a single stop bit; frames of more than
-        # about 28000 pixels (320x240, say) then overrun its 2 KB FIFO and bytes
-        # get lost. The second stop bit slows the host down to 132 clocks.
-        self.ser = serial.Serial(port, baud, stopbits=serial.STOPBITS_TWO, timeout=timeout)
+        self.ser = serial.Serial(port, baud, stopbits=stop_bits(baud), timeout=timeout)
+        # There is no flow control: whatever the FPGA sends has to be taken. At
+        # 1.2 MB/s the 4 KB pyserial reserves on Windows are full after 3 ms.
+        if hasattr(self.ser, "set_buffer_size"):        # Windows only
+            self.ser.set_buffer_size(rx_size=1 << 20, tx_size=1 << 16)
         self.ser.reset_input_buffer()
 
     def close(self):
@@ -94,7 +111,8 @@ class IspLink:
         self.ser.write(enc_read(addr))
         d = self.ser.read(2)
         if len(d) != 2:
-            raise IOError("no answer from the FPGA (wrong port, or bitstream not loaded?)")
+            raise IOError("no answer from the FPGA: wrong port, bitstream not loaded, or built "
+                          "for another baud rate (older ones need -b 1000000)")
         return d[0] | d[1] << 8
 
     def read_reg32(self, addr):
@@ -108,21 +126,24 @@ class IspLink:
         """Send frames (list of HxW arrays), return list of HxWx3 uint8 arrays."""
         want = cfg.width * cfg.height * 3 * len(frames)
         got = bytearray()
+        data = enc_frames(frames, cfg.width)
 
         def reader():
             while len(got) < want:
-                d = self.ser.read(min(4096, want - len(got)))
+                d = self.ser.read(min(16384, want - len(got)))
                 if not d:
                     break
                 got.extend(d)
 
         t = threading.Thread(target=reader)
+        start = time.perf_counter()
         t.start()
-        self.ser.write(enc_frames(frames, cfg.width))
-        self.ser.flush()
+        self.ser.write(data)
         t.join()
+        self.seconds = time.perf_counter() - start      # of the last transfer
         if len(got) != want:
-            raise IOError("received %d of %d bytes" % (len(got), want))
+            raise IOError("received %d of %d bytes; if this keeps happening the computer cannot "
+                          "keep up, use a bitstream with a lower baud rate" % (len(got), want))
         out = np.frombuffer(bytes(got), dtype=np.uint8)
         return list(out.reshape(len(frames), cfg.height, cfg.width, 3))
 
@@ -144,7 +165,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-p", "--port", required=True, help="serial port, e.g. /dev/ttyUSB1 or COM5")
-    ap.add_argument("-b", "--baud", type=int, default=1_000_000)
+    ap.add_argument("-b", "--baud", type=int, default=DEFAULT_BAUD,
+                    help="has to match the bitstream (default %(default)s)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info", help="read ID, version and status")
     pp = sub.add_parser("process", help="run one frame through the FPGA")
@@ -193,8 +215,8 @@ def main():
     out = link.process(cfg, frames)
     Image.fromarray(out[-1]).save(args.output)
     status = link.read_reg(REG["STATUS"])
-    print("wrote %s (%dx%d), AWB gains R %.3f B %.3f%s"
-          % (args.output, w, h, link.read_reg(REG["AWB_R"]) / 256,
+    print("wrote %s (%dx%d, %d frame(s) in %.2f s), AWB gains R %.3f B %.3f%s"
+          % (args.output, w, h, len(frames), link.seconds, link.read_reg(REG["AWB_R"]) / 256,
              link.read_reg(REG["AWB_B"]) / 256, ", TX OVERFLOW" if status & 1 else ""))
     if args.check:
         model = IspModel(cfg)

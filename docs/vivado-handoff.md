@@ -85,8 +85,12 @@ on a machine that has both.
   Fix: switch to `$readmemh`, or load the table through registers 0x20/0x21.
 * **UART direction.** `uart_txd_in` (J17) is the FPGA's input. If `info` gets
   no answer, check the port number first, then this.
-* **Baud rate.** 1 Mbaud = 12 clocks per bit from the 12 MHz oscillator. If
-  the link is flaky, rebuild with a lower `BAUD` parameter (e.g. 500000,
-  `-generic BAUD=500000` on `synth_design`) and pass `-b 500000` to the tool.
+* **Baud rate.** 12 Mbaud = 4 clocks per bit of the 48 MHz clock. If the link is
+  flaky, rebuild with a lower rate (fourth argument of `build_vivado.tcl`, e.g.
+  3000000) and pass the same number to the tool with `-b`.
+* **Path length on Windows.** Vivado keeps deeply nested temporary files in the
+  directory it is started from and dies with "An unrecoverable error has
+  occured" when their paths exceed 260 characters. Start it from a directory
+  with a short path; `build_vivado.tcl` can be run from anywhere.
 * **Windows.** The Python scripts are plain Python 3; `make` and Icarus are
   only needed for simulation.
