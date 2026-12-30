@@ -20,15 +20,15 @@ object Ftdi {
     const val RESET_PURGE_RX = 1
     const val RESET_PURGE_TX = 2
 
-    /** 8 data bits, no parity, two stop bits (bits 12:11): 0x1008. */
-    const val DATA_8N2 = 8 or (Protocol.STOP_BITS shl 11)
+    /** 8 data bits, no parity, one stop bit (bits 12:11 are 0; 2 there would mean two). */
+    const val DATA_8N1 = 8
 
     /**
-     * At 91 kB/s a 512-byte packet fills in 5.6 ms. With the latency timer above
+     * At 1.2 MB/s a 512-byte packet fills in 0.43 ms. With the latency timer above
      * that, packets leave full and do not end a USB transfer early, so every
-     * queued transfer holds as much as it can.
+     * queued transfer holds as much as it can. Short answers wait this long.
      */
-    const val LATENCY_MS = 16
+    const val LATENCY_MS = 4
 
     const val STATUS_BYTES = 2
 
@@ -52,7 +52,7 @@ object Ftdi {
         return listOf(
             ControlOut(SIO_RESET, RESET_ALL, UART_PORT),
             ControlOut(SIO_SET_BAUD, div and 0xffff, ((div shr 16) shl 8) or UART_PORT),
-            ControlOut(SIO_SET_DATA, DATA_8N2, UART_PORT),
+            ControlOut(SIO_SET_DATA, DATA_8N1, UART_PORT),
             ControlOut(SIO_SET_FLOW, 0, UART_PORT),
             ControlOut(SIO_SET_LATENCY, LATENCY_MS, UART_PORT),
             ControlOut(SIO_RESET, RESET_PURGE_RX, UART_PORT),

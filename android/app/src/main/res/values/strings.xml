@@ -56,7 +56,7 @@
 
     <string name="cancelled">已取消。</string>
     <string name="error_unplugged">開發板已拔除，傳輸中斷。</string>
-    <string name="error_no_answer">開發板沒有回應。請確認燈號、重新插拔後等 6 秒再試。</string>
+    <string name="error_no_answer">開發板沒有回應。請確認燈號、重新插拔後等 6 秒再試。開發板必須燒入 12 Mbaud 版的 bitstream，舊的 1 Mbaud 版無法使用。</string>
     <string name="error_wrong_id">有回應，但不是預期的 ISP。請確認開發板裡的設計，並重新插拔。</string>
     <string name="error_bytes_missing">資料不完整：只收到 %1$,d 位元組。請重試，或先用較小的尺寸。</string>
     <string name="error_other">發生錯誤：%1$s</string>

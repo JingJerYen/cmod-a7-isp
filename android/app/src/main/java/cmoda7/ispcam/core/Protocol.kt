@@ -24,14 +24,14 @@ object Reg {
 /** The commands of boards/cmod_a7/rtl/cmod_a7_uart_top.v. */
 object Protocol {
     const val ISP_ID = 0xa715
-    const val BAUD = 1_000_000
 
     /**
-     * Two stop bits are mandatory: the board needs 123 clocks to return a byte
-     * but receives one in 120 with a single stop bit, so frames above about
-     * 28000 pixels would overrun its FIFO.
+     * Has to be the rate the bitstream was built for. The first bitstreams ran
+     * at 1 Mbaud and needed a second stop bit to keep up; they do not work with
+     * this app any more.
      */
-    const val STOP_BITS = 2
+    const val BAUD = 12_000_000
+    const val STOP_BITS = 1
     private const val BITS_PER_BYTE = 1 + 8 + STOP_BITS
 
     const val CMD_WRITE = 'W'.code.toByte()

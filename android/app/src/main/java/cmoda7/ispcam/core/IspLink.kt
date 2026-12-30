@@ -102,8 +102,8 @@ class IspLink(private val t: Transport, private val idleTimeoutMs: Long = 3000) 
         }
         writer.error?.let { throw IOException("write failed: ${it.message}", it) }
 
-        // STATUS bit 0 (overflow) is only reported, never trusted: it was seen
-        // to stay 0 on a real board while bytes were being dropped.
+        // STATUS bit 0 (overflow) is only reported, never trusted: with the
+        // 1 Mbaud bitstreams it stayed 0 while bytes were being dropped.
         val status = readReg(Reg.STATUS)
         val gain = Pair(readReg(Reg.AWB_R), readReg(Reg.AWB_B))
         return Result(out, status, gain, t.drain())
@@ -153,7 +153,7 @@ class IspLink(private val t: Transport, private val idleTimeoutMs: Long = 3000) 
     }
 
     private companion object {
-        const val CHUNK = 4096
+        const val CHUNK = 16384                         // 14 ms at 12 Mbaud
         const val POLL_MS = 100L
         const val REPLY_TIMEOUT_MS = 1000L
     }

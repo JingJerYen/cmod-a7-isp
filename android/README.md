@@ -10,7 +10,8 @@ The user interface is in Traditional Chinese.
 
 > **Status: hardly tried on real hardware.** One 320×240 picture taken with a
 > Pixel 6 has gone through the real board, and all 230,400 bytes came back, but
-> the bit-exact check was off. No larger size has been reported. The RAW preview
+> the bit-exact check was off. That was at 1 Mbaud; **the change to 12 Mbaud has
+> not been tried on a phone or a board yet**. No larger size has been reported. The RAW preview
 > has been seen working on that phone, but taking a picture from it failed; the
 > fix has not been tried there yet. What has been tested otherwise is listed
 > under [Tests](#tests). The app was written for a Pixel 6 but reads everything
@@ -30,6 +31,10 @@ photos.
 
 ## Use
 
+The board needs a bitstream built for 12 Mbaud, the default since the UART link
+was sped up (branch `uart-12mbaud`). With an older 1 Mbaud bitstream in its flash
+it does not answer this app.
+
 1. Connect the board to the phone with a USB OTG adapter and wait about 6 s:
    that is how long the FPGA takes to load the ISP from its flash. Allow the
    app to use the board when Android asks.
@@ -42,9 +47,9 @@ photos.
 | 處理 target | USB 開發板: the board. 模擬器: the Kotlin copy of the model answers over the same protocol; no board needed. |
 | 尺寸 size | 320×240, 640×480, or the largest the ISP takes (1020×768 from a 4080×3072 sensor) |
 | 逐位元組核對 check | runs the bit-exact model on the same frame and reports whether the board returned exactly the same bytes |
-| ISP 自動白平衡 ISP white balance | the board's own grey-world loop finds the gains, on a thumbnail sent 24 times (about 4 s), instead of the phone's gains |
+| ISP 自動白平衡 ISP white balance | the board's own grey-world loop finds the gains, on a thumbnail sent 24 times (about 0.3 s), instead of the phone's gains |
 
-Transfer times at 1 Mbaud: about 3 s, 10 s and 26 s. Leave the app open and the
+Transfer times at 12 Mbaud: about 0.2 s, 0.8 s and 2 s (calculated). Leave the app open and the
 cable alone until the picture appears. It is saved to `Pictures/CmodA7` as PNG,
 so the file holds exactly the bytes the board returned.
 
@@ -82,8 +87,8 @@ limits the camera states. The choice is greyed out if the camera has no RAW.
   after RAW (*post-RAW boost* in the diagnostics, 100 means none), in which case
   its preview is brighter than the result.
 * The largest picture is 1024 pixels wide (the ISP's line buffers).
-* No live preview through the ISP: the UART is far too slow. Both previews come
-  from the phone.
+* No live preview through the ISP: the UART is too slow for more than a few
+  small pictures per second. Both previews come from the phone.
 * Pictures are turned by the sensor orientation only. Hold the phone upright.
 * Only photos taken in this app go through the board.
 
@@ -120,9 +125,9 @@ put the red, green and blue centroids on the same spot and cause colour fringes.
 Whatever is missing is replaced by a neutral value, and the diagnostics say so.
 
 **USB.** Only interface 1 of the FT2232H is used; interface 0 is JTAG. The port
-runs with two stop bits, which the board needs to keep up. There is no flow
-control, so twelve read requests of 8 KB are always queued while another thread
-writes. Received bytes are counted; the board's overflow flag is not trusted.
+runs at 12 Mbaud, the most the chip can do. There is no flow control, so 32 read
+requests of 8 KB, 0.2 s of data, are always queued while another thread writes.
+Received bytes are counted; the board's overflow flag is not trusted.
 
 ## Build
 
@@ -151,7 +156,8 @@ android/tools/gen_vectors.py
 
 The whole app was also run on the Android 14 emulator, with the emulator's RAW
 camera and an emulated FT2232H (USB/IP) that passed the bytes to
-`model/isp_model.py` at UART speed and lost what did not fit its 4 KB buffer.
+`model/isp_model.py` at UART speed (1 Mbaud then) and lost what did not fit its
+4 KB buffer.
 Pictures up to 928×696 came back identical with the check on, and cancelling,
 unplugging, a wrong byte, a missing byte and a refused USB permission were
 reported as they should be. That set-up is not part of the repository.

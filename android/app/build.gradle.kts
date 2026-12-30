@@ -13,8 +13,8 @@ android {
         applicationId = "cmoda7.ispcam"
         minSdk = 29              // MediaStore without storage permission, UsbRequest with timeouts
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     compileOptions {

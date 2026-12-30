@@ -13,13 +13,13 @@ class FtdiTest {
         assertEquals(0x2c068, Ftdi.divisor(115_200))
     }
 
-    @Test fun `set-up addresses port B only and asks for two stop bits`() {
+    @Test fun `set-up addresses port B only and asks for one stop bit`() {
         val s = Ftdi.setup(Protocol.BAUD)
         assertEquals(setOf(2), s.map { it.index and 0xff }.toSet())
         val baud = s.single { it.request == Ftdi.SIO_SET_BAUD }
-        assertEquals(0x000c, baud.value)
+        assertEquals(0x0000, baud.value)                // the fastest the chip can go
         assertEquals(0x0202, baud.index)
-        assertEquals(0x1008, s.single { it.request == Ftdi.SIO_SET_DATA }.value)
+        assertEquals(0x0008, s.single { it.request == Ftdi.SIO_SET_DATA }.value)
         assertEquals(0, s.single { it.request == Ftdi.SIO_SET_FLOW }.value)
     }
 

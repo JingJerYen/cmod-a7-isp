@@ -61,9 +61,9 @@ class UsbFtdiTransport(usb: UsbManager, private val device: UsbDevice) : Transpo
     }
 
     /**
-     * The chip buffers 4 KB, 45 ms at full speed, and there is no flow control.
+     * The chip buffers 4 KB, 3.4 ms at 12 Mbaud, and there is no flow control.
      * With [TRANSFERS] requests always queued the kernel keeps collecting for
-     * about a second even if this thread gets no CPU time.
+     * about 0.2 s even if this thread gets no CPU time.
      */
     private fun readLoop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -131,9 +131,9 @@ class UsbFtdiTransport(usb: UsbManager, private val device: UsbDevice) : Transpo
     }
 
     private companion object {
-        const val TRANSFERS = 12
+        const val TRANSFERS = 32
         const val TRANSFER_SIZE = 8192
-        const val WRITE_SIZE = 4096
+        const val WRITE_SIZE = 16384
         const val WAIT_MS = 200L
         const val CONTROL_TIMEOUT_MS = 1000
         const val WRITE_TIMEOUT_MS = 2000

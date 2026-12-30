@@ -24,8 +24,8 @@ class ProtocolTest {
         }
     }
 
-    @Test fun `estimates agree with the time measured on a board`() {
-        assertEquals(10.2, Protocol.transferSeconds(640, 480), 0.1)     // about 10 s with two stop bits
-        assertEquals(26.0, Protocol.transferSeconds(1020, 768), 0.1)
+    @Test fun `estimates follow from the line rate`() {
+        assertEquals(0.77, Protocol.transferSeconds(640, 480), 0.01)    // 3 * 10 bits per pixel at 12 Mbaud
+        assertEquals(1.97, Protocol.transferSeconds(1020, 768), 0.01)
     }
 }
