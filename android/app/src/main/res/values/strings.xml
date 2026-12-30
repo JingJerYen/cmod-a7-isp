@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cmod A7 相機</string>
+    <string name="diagnostics">診斷資訊</string>
+
+    <string name="source">來源</string>
+    <string name="source_camera">相機</string>
+    <string name="source_pattern">測試圖</string>
+    <string name="preview">預覽</string>
+    <string name="preview_colour">彩色</string>
+    <string name="preview_raw">RAW 黑白</string>
+    <string name="target">處理</string>
+    <string name="target_board">USB 開發板</string>
+    <string name="target_simulator">模擬器</string>
+    <string name="size">尺寸</string>
+    <string name="size_value">%1$d×%2$d</string>
+    <string name="size_largest">最大 %1$d×%2$d</string>
+    <string name="check">逐位元組核對</string>
+    <string name="isp_awb">ISP 自動白平衡</string>
+    <string name="estimate">傳輸約需 %1$d 秒</string>
+    <string name="estimate_simulator">模擬器不需傳輸</string>
+    <string name="shutter">拍照</string>
+    <string name="shutter_pattern">送出測試圖</string>
+    <string name="cancel">取消</string>
+    <string name="back_to_preview">返回</string>
+    <string name="pattern_hint">不使用相機\n按下方按鈕送出內建測試圖</string>
+
+    <string name="board_none">開發板：未連接</string>
+    <string name="board_no_permission">開發板：已連接，尚未允許使用</string>
+    <string name="board_ready">開發板：已連接</string>
+
+    <string name="ready">準備好了。</string>
+    <string name="ready_raw">準備好了。\n未校正的 RAW，畫面偏暗是正常的。</string>
+    <string name="connecting">連線中…</string>
+    <string name="waiting_for_board">等待開發板回應…（接上電源後約需 6 秒載入）</string>
+    <string name="capturing">對焦與測光中，請拿穩手機…</string>
+    <string name="transferring">傳輸中，請不要拔線或離開 App</string>
+    <string name="checking">與模型核對中…</string>
+    <string name="progress">已收到 %1$,d / %2$,d 位元組，約剩 %3$d 秒</string>
+
+    <string name="done_board">開發板處理完成（%1$.1f 秒）。</string>
+    <string name="done_simulator">模擬器處理完成。這張圖不是開發板算的。</string>
+    <string name="saved">已存到相簿：%1$s</string>
+    <string name="not_saved">無法存到相簿：%1$s</string>
+    <string name="check_same">核對結果：%1$,d 位元組完全相同</string>
+    <string name="check_different">核對結果：%2$,d 位元組中有 %1$,d 個不同！請複製診斷資訊回報。</string>
+    <string name="awb_gains">ISP 白平衡增益：紅 %1$.2f、藍 %2$.2f</string>
+    <string name="not_converged">提醒：對焦或測光未在時限內穩定，仍已拍攝。</string>
+
+    <string name="no_camera_permission">沒有相機權限。請允許使用相機，或改用測試圖。</string>
+    <string name="no_raw_camera">這支手機的後置相機不提供 RAW（Bayer）影像，請改用測試圖。</string>
+    <string name="camera_not_ready">相機尚未就緒，請稍候再試。</string>
+    <string name="camera_error">相機錯誤：%1$s</string>
+    <string name="need_board">找不到開發板。請用 OTG 轉接頭接上，或改用模擬器。</string>
+    <string name="need_board_permission">請在系統視窗允許使用開發板，然後再按一次。</string>
+
+    <string name="cancelled">已取消。</string>
+    <string name="error_unplugged">開發板已拔除，傳輸中斷。</string>
+    <string name="error_no_answer">開發板沒有回應。請確認燈號、重新插拔後等 6 秒再試。開發板必須燒入 12 Mbaud 版的 bitstream，舊的 1 Mbaud 版無法使用。</string>
+    <string name="error_wrong_id">有回應，但不是預期的 ISP。請確認開發板裡的設計，並重新插拔。</string>
+    <string name="error_bytes_missing">資料不完整：只收到 %1$,d 位元組。請重試，或先用較小的尺寸。</string>
+    <string name="error_other">發生錯誤：%1$s</string>
+
+    <string name="copy">複製全部</string>
+    <string name="copied">已複製</string>
+    <string name="close">關閉</string>
+</resources>

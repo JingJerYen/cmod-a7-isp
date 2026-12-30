@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FT2232H on the Cmod A7: 0403:6010 in decimal -->
+    <usb-device vendor-id="1027" product-id="24592" />
+</resources>

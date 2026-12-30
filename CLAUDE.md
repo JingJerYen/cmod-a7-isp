@@ -7,6 +7,7 @@ Start with README.md; registers are in docs/registers.md.
   `model/isp_model.py`; change both together and keep `make test` green.
 - `web/` is a static viewer page. `web/isp-model.js` is a third copy of the
   model; `make test-web` (Node.js) checks it against the Python one.
+- `android/` is a native app (`android/README.md`); its Kotlin copy of the model is tested against vectors from `android/tools/gen_vectors.py`.
 - `make test` (Icarus + numpy) runs the core and board-level regressions in
   under a minute. `make test-gate` repeats them on Yosys netlists (~15 min).
 - Open-source bitstream flow: `boards/cmod_a7/Makefile`. Keep `-nosrl`

@@ -1,0 +1,61 @@
+# Tests and builds the Android app in android/. The APK is a debug build,
+# signed with a key the runner makes up, so no secret is needed.
+name: Android app
+
+on:
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  push:
+    paths: ["android/**", ".github/workflows/android.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Test vectors match the Python model and the host tool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-numpy
+          /usr/bin/python3 tools/gen_vectors.py --check
+
+      - name: Unit tests
+        run: ./gradlew --console=plain testDebugUnitTest
+
+      - name: Build the APK
+        run: |
+          ./gradlew --console=plain assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk cmod-a7-ispcam.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cmod-a7-ispcam-apk
+          path: android/cmod-a7-ispcam.apk
+          if-no-files-found: error
+
+      - name: Keep the test report if something failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report
+          path: android/app/build/reports/tests
