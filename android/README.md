@@ -8,9 +8,13 @@ the camera reports.
 
 The user interface is in Traditional Chinese.
 
-> **Status: not yet tried on a phone or with a board.** What has been tested is
-> listed under [Tests](#tests). The app was written for a Pixel 6 but reads
-> everything it needs from the camera at run time.
+> **Status: hardly tried on real hardware.** One 320×240 picture taken with a
+> Pixel 6 has gone through the real board, and all 230,400 bytes came back, but
+> the bit-exact check was off. No larger size has been reported. The RAW preview
+> has been seen working on that phone, but taking a picture from it failed; the
+> fix has not been tried there yet. What has been tested otherwise is listed
+> under [Tests](#tests). The app was written for a Pixel 6 but reads everything
+> it needs from the camera at run time.
 
 ## Install
 
@@ -34,19 +38,39 @@ photos.
 | Option | Meaning |
 |---|---|
 | 來源 source | 相機: the camera. 測試圖: a built-in synthetic RAW frame, for trying the app without a RAW camera. |
+| 預覽 preview | 彩色: the phone's usual colour preview. RAW 黑白: the sensor's own samples as grey dots, see below. Pictures come out the same with either. |
 | 處理 target | USB 開發板: the board. 模擬器: the Kotlin copy of the model answers over the same protocol; no board needed. |
 | 尺寸 size | 320×240, 640×480, or the largest the ISP takes (1020×768 from a 4080×3072 sensor) |
 | 逐位元組核對 check | runs the bit-exact model on the same frame and reports whether the board returned exactly the same bytes |
-| 由 ISP 自動白平衡 ISP white balance | the board's own grey-world loop finds the gains, on a thumbnail sent 24 times (about 4 s), instead of the phone's gains |
+| ISP 自動白平衡 ISP white balance | the board's own grey-world loop finds the gains, on a thumbnail sent 24 times (about 4 s), instead of the phone's gains |
 
 Transfer times at 1 Mbaud: about 3 s, 10 s and 26 s. Leave the app open and the
 cable alone until the picture appears. It is saved to `Pictures/CmodA7` as PNG,
 so the file holds exactly the bytes the board returned.
 
 If something fails, open 診斷資訊 (diagnostics), press 複製全部 (copy all) and
-paste the text into the problem report. It holds the camera's RAW properties,
-the values used for the last picture, the USB descriptors, the number of bytes
-received and the last error; no serial numbers.
+paste the text into the problem report. It holds the camera's RAW properties, the frame
+rate of the RAW preview, the values used for the last picture, the USB
+descriptors, the number of bytes received and the last error; no serial numbers.
+
+### RAW preview
+
+RAW 黑白 shows what the sensor delivers before anything is corrected: 0 is
+black, the white level is white, and everything between lies on a straight line.
+There is no black level subtraction, white balance, demosaicing, colour matrix
+or gamma, so the picture is dark and its shadows are slightly grey. That is
+normal. Red, green and blue sites stay separate dots of different grey, which
+gives coloured areas a fine checkered pattern.
+
+A sensor has far more samples than a screen has room for, so each dot is a
+single sample picked from a small square, and the rest are left out. The picture
+sent to the board uses the mean instead; it has less noise and smoother edges
+than the preview. A dot is 3×3 screen pixels, without smoothing.
+
+The RAW preview pauses from the moment a picture is taken until the viewfinder
+is back, so that it cannot slow down the USB transfer. It drops the frames it
+has no time for. The diagnostics show the frame rate that was measured and the
+limits the camera states. The choice is greyed out if the camera has no RAW.
 
 ## Limits
 
@@ -58,7 +82,7 @@ received and the last error; no serial numbers.
   after RAW (*post-RAW boost* in the diagnostics, 100 means none), in which case
   its preview is brighter than the result.
 * The largest picture is 1024 pixels wide (the ISP's line buffers).
-* No live preview through the ISP: the UART is far too slow. The preview comes
+* No live preview through the ISP: the UART is far too slow. Both previews come
   from the phone.
 * Pictures are turned by the sensor orientation only. Hold the phone upright.
 * Only photos taken in this app go through the board.
@@ -75,9 +99,13 @@ unit tests cover; `…/app` is the Android side.
 | `core/Ftdi.kt` | FT2232H set-up values, removal of the two status bytes per USB packet |
 | `core/SimTransport.kt` | the simulated board |
 | `core/Mosaic.kt` | RAW buffer to 10-bit mosaic |
+| `core/RawView.kt` | RAW buffer to the grey dots of the RAW preview |
+| `core/FrameGate.kt` | drops the RAW preview frames that come while one is being converted |
+| `core/StillFilter.kt` | tells the still from late frames of the RAW preview |
 | `core/Tuning.kt` | camera metadata to ISP registers |
 | `core/Developer.kt` | one picture from mosaic to checked RGB |
-| `app/CameraController.kt`, `RawCamera.kt` | Camera2 preview and RAW capture |
+| `app/CameraController.kt`, `RawCamera.kt` | Camera2 previews and RAW capture |
+| `app/RawPreviewView.kt` | draws the RAW preview and measures its frame rate |
 | `app/UsbFtdiTransport.kt` | USB transfers |
 | `app/PictureJob.kt` | everything between the button and the gallery |
 
@@ -110,21 +138,27 @@ signing configuration, and no key belongs in this repository.
 ## Tests
 
 `testDebugUnitTest` runs on the JVM and covers the Kotlin model against vectors
-from `model/isp_model.py` (all Bayer orders, DPC, AWB, gains, matrix, gamma), the
-protocol against bytes from `host/isp_uart.py`, status byte removal, shrinking,
-register conversion, and full runs through the simulated board, including lost
-bytes, a silent board, an unplugged cable and cancelling. After a change to the
-model or the protocol, rewrite the vectors:
+from `model/isp_model.py` (all Bayer orders, DPC, AWB, gains, matrix, gamma),
+the protocol against bytes from `host/isp_uart.py`, status byte removal,
+shrinking, the RAW preview's grey values, dots, orientation and dropping of late
+frames, register conversion, and full runs through the simulated board,
+including lost bytes, a silent board, an unplugged cable and cancelling. After a
+change to the model or the protocol, rewrite the vectors:
 
 ```bash
 android/tools/gen_vectors.py
 ```
 
-The whole app was also run once on the Android 14 emulator, with the emulator's
-RAW camera and an emulated FT2232H (USB/IP) that passed the bytes to
+The whole app was also run on the Android 14 emulator, with the emulator's RAW
+camera and an emulated FT2232H (USB/IP) that passed the bytes to
 `model/isp_model.py` at UART speed and lost what did not fit its 4 KB buffer.
 Pictures up to 928×696 came back identical with the check on, and cancelling,
 unplugging, a wrong byte, a missing byte and a refused USB permission were
 reported as they should be. That set-up is not part of the repository.
+
+Pictures were taken there from both previews, from the RAW preview after 1, 10
+and 60 s and several in a row, to the simulator and to the emulated board. The
+same was repeated with every RAW preview frame held up by 300 ms, since the
+speed of a real phone is not known.
 
 Not covered: a real phone, a real sensor, a real FT2232H and the board itself.
