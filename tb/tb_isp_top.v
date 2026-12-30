@@ -39,7 +39,7 @@ module tb_isp_top;
     always #5 clk = ~clk;
 
     reg [31:0] stim [0:MAX_WORDS-1];
-    reg [1023:0] stim_file, out_file;
+    reg [8*1024-1:0] stim_file, out_file;      // room for a long absolute path
     integer fd, idx, gap, seed, n, errors;
     reg [31:0] word;
 
@@ -54,7 +54,9 @@ module tb_isp_top;
         $readmemh(stim_file, stim);
         fd = $fopen(out_file, "w");
         errors = 0;
-        repeat (4) @(posedge clk);
+        // 16 clocks = 160 ns: Xilinx' simulation primitives hold every flip-flop
+        // in global set/reset (glbl.GSR) for the first 100 ns of a netlist run
+        repeat (16) @(posedge clk);
         rst <= 1'b0;
         repeat (4) @(posedge clk);
 

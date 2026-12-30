@@ -8,14 +8,15 @@ the camera reports.
 
 The user interface is in Traditional Chinese.
 
-> **Status: hardly tried on real hardware.** One 320×240 picture taken with a
-> Pixel 6 has gone through the real board, and all 230,400 bytes came back, but
-> the bit-exact check was off. That was at 1 Mbaud; **the change to 12 Mbaud has
-> not been tried on a phone or a board yet**. No larger size has been reported. The RAW preview
-> has been seen working on that phone, but taking a picture from it failed; the
-> fix has not been tried there yet. What has been tested otherwise is listed
-> under [Tests](#tests). The app was written for a Pixel 6 but reads everything
-> it needs from the camera at run time.
+> **Status: little tried on real hardware.** One 1020×768 picture taken with a
+> Pixel 6 has gone through a real board at 12 Mbaud, with the board's own white
+> balance and the bit-exact check on: all 2,695,680 bytes were identical,
+> nothing overran, and it took 2.82 s including the check. The RAW preview ran
+> at 30.1 frames per second on that phone. An earlier version failed to take a
+> picture from the RAW preview there; whether the picture above was started from
+> it was not recorded, so that fix is not confirmed on a phone. What has been
+> tested otherwise is listed under [Tests](#tests). The app was written for a
+> Pixel 6 but reads everything it needs from the camera at run time.
 
 ## Install
 
@@ -167,4 +168,5 @@ and 60 s and several in a row, to the simulator and to the emulated board. The
 same was repeated with every RAW preview frame held up by 300 ms, since the
 speed of a real phone is not known.
 
-Not covered: a real phone, a real sensor, a real FT2232H and the board itself.
+Not covered by these tests: a real phone, a real sensor, a real FT2232H and the
+board itself; see the status at the top.

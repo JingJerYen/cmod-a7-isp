@@ -1,17 +1,19 @@
 # Simulation needs Icarus Verilog and Python 3 with numpy (Pillow for the demo).
+# With Vivado installed, "make test SIM=xsim" uses its simulator instead.
 # The bitstream flow lives in boards/cmod_a7.
 
 RTL := $(wildcard rtl/*.v)
+SIM ?= icarus
 
 .PHONY: test test-core test-uart test-web test-gate lint demo bit clean
 
 test: test-core test-uart
 
 test-core:                      ## isp_top against the bit-exact model
-	python3 tb/run_tests.py
+	python3 tb/run_tests.py --sim $(SIM)
 
 test-uart:                      ## the Cmod A7 design through its UART pins
-	python3 tb/run_uart_test.py
+	python3 tb/run_uart_test.py --sim $(SIM)
 
 test-web:                       ## the browser viewer's model and protocol code (needs Node.js)
 	python3 tb/check_js_model.py
