@@ -6,20 +6,22 @@ compared sample-for-sample against model/isp_model.py.
     tb/run_tests.py                        # full regression
     tb/run_tests.py -k awb                 # only tests whose name contains "awb"
     tb/run_tests.py --gate netlist.v       # same tests on a Yosys netlist of isp_top
+    tb/run_tests.py --sim xsim             # with Vivado's simulator instead of Icarus
+    tb/run_tests.py --sim xsim --gate build/vivado_isp_top/isp_top_funcsim.v
 """
 import argparse
 import os
-import re
-import subprocess
 import sys
 
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "model"))
+sys.path.insert(0, os.path.join(ROOT, "tb"))
+import simulator  # noqa: E402
 from isp_model import IspConfig, IspModel  # noqa: E402
+from simulator import BUILD  # noqa: E402
 
-BUILD = os.path.join(ROOT, "build", "sim")
 RTL = ["isp_top", "isp_core", "isp_xy", "isp_blc", "isp_window5x5", "isp_dpc", "isp_wb",
        "isp_awb", "isp_demosaic", "isp_ccm", "isp_gamma", "isp_csc", "isp_frame_gate"]
 
@@ -63,19 +65,17 @@ def read_back(cfg, model):
     return [0x40000000 | a << 16 | (d & 0xFFFF) for a, d in exp]
 
 
-VVP = "tb_isp_top.vvp"
+SIM = None          # set by compile_sim(): runs the compiled testbench
 
 
 def simulate(name, words, gap, seed):
-    stim = os.path.join(BUILD, name + ".stim")
-    out = os.path.join(BUILD, name + ".out")
+    stim = os.path.join(BUILD, name + ".stim").replace("\\", "/")
+    out = os.path.join(BUILD, name + ".out").replace("\\", "/")
     with open(stim, "w") as f:
         f.write("\n".join("%08x" % w for w in words + [0xF0000000]) + "\n")
-    res = subprocess.run(["vvp", "-n", os.path.join(BUILD, VVP),
-                          "+stim=" + stim, "+out=" + out, "+gap=%d" % gap, "+seed=%d" % seed],
-                         capture_output=True, text=True)
-    if "TB_DONE errors=0" not in res.stdout:
-        raise RuntimeError("simulation failed:\n" + res.stdout[-2000:] + res.stderr[-2000:])
+    log = SIM(stim=stim, out=out, gap=gap, seed=seed)
+    if "TB_DONE errors=0" not in log:
+        raise RuntimeError("simulation failed:\n" + log[-4000:])
     sof, data = [], []
     with open(out) as f:
         for line in f:
@@ -197,29 +197,17 @@ def cases():
     return out
 
 
-def cells_without_ramb18(cells_path):
-    """Yosys' RAMB18E1 is a black box; tb/ramb18e1_model.v replaces it."""
-    cells = re.sub(r"\nmodule RAMB18E1 \(.*?\nendmodule", "\n", open(cells_path).read(), flags=re.S)
-    out = os.path.join(BUILD, "cells_sim_noramb18.v")
-    with open(out, "w") as f:
-        f.write(cells)
-    return [out, os.path.join(ROOT, "tb", "ramb18e1_model.v")]
-
-
-def compile_sim(gate=None, cells="/usr/share/yosys/xilinx/cells_sim.v"):
+def compile_sim(gate=None, cells=simulator.YOSYS_CELLS, sim="icarus"):
     """Build the simulator for the RTL, or for a synthesised isp_top netlist."""
-    global VVP
-    os.makedirs(BUILD, exist_ok=True)
+    global SIM
     tb = os.path.join(ROOT, "tb", "tb_isp_top.v")
     if gate:
-        VVP = "tb_isp_top_gate.vvp"
-        subprocess.run(["iverilog", "-g2005", "-DGATE", "-o", os.path.join(BUILD, VVP), tb, gate]
-                       + cells_without_ramb18(cells), check=True)
+        SIM = simulator.compile_sim(sim, "tb_isp_top_gate", "tb_isp_top", [tb, gate],
+                                    gate=True, cells=cells)
     else:
-        VVP = "tb_isp_top.vvp"
         srcs = [os.path.join(ROOT, "rtl", m + ".v") for m in RTL]
-        subprocess.run(["iverilog", "-g2005", "-I", os.path.join(ROOT, "rtl"),
-                        "-o", os.path.join(BUILD, VVP), tb] + srcs, check=True)
+        SIM = simulator.compile_sim(sim, "tb_isp_top", "tb_isp_top", [tb] + srcs,
+                                    include=os.path.join(ROOT, "rtl"))
 
 
 def main():
@@ -228,9 +216,12 @@ def main():
     ap.add_argument("-k", default="", help="only run tests whose name contains this")
     ap.add_argument("--gate", metavar="NETLIST.v",
                     help="simulate a synthesised isp_top netlist instead of the RTL")
-    ap.add_argument("--cells", default="/usr/share/yosys/xilinx/cells_sim.v")
+    ap.add_argument("--cells", default=simulator.YOSYS_CELLS,
+                    help="Yosys' Xilinx cell models (only for --gate with Icarus)")
+    ap.add_argument("--sim", choices=simulator.SIMULATORS, default="icarus",
+                    help="icarus (default) or xsim, Vivado's simulator")
     args = ap.parse_args()
-    compile_sim(args.gate, args.cells)
+    compile_sim(args.gate, args.cells, args.sim)
     failed = 0
     for name, cfg, frames, kw in cases():
         if args.k not in name:
